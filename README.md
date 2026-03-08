@@ -1,73 +1,72 @@
-Achtung!!! AI Oneshot Prototype. Work in Progress. Demonstration eines Vibe Coding Experiments
-
+Warning!!! AI one-shot prototype. Work in progress. Demonstration of a vibe-coding experiment.
 
 # FibOutboxBridge
 
-Transaktionale Outbox für Shopware 6 mit Flow-Builder-Action als Enqueue-Schicht und generischer, erweiterbarer Destination-Pipeline.
+Transactional outbox for Shopware 6 with a Flow Builder action as the enqueue layer and a generic, extensible destination pipeline.
 
-## Problem und Nutzen
+## Problem and Benefits
 
-Ohne Outbox entsteht ein Commit-Gap:
+Without an outbox, a commit gap occurs:
 
-1. Zustand wird in der DB gespeichert (`COMMIT` erfolgreich)
-2. Danach wird extern publiziert (Webhook/MQ/etc.)
-3. Publish schlägt fehl (Timeout, Netzwerk, Third-Party down, Deploy, Crash)
+1. State is stored in the DB (`COMMIT` successful)
+2. External publishing happens afterward (webhook/MQ/etc.)
+3. Publish fails (timeout, network issues, third-party down, deploy, crash)
 
-Ergebnis: Shop-State ist geändert, Downstream-Systeme sind inkonsistent.
+Result: The Shopware state is changed, but downstream systems are inconsistent.
 
-Die Outbox löst das durch Entkopplung:
+The outbox solves this by decoupling:
 
-- Persistenz zuerst (Event landet sicher in DB)
-- Zustellung asynchron durch Worker
-- Retry/Backoff/Dead-Letter statt Event-Verlust
+- Persistence first (event is safely stored in DB)
+- Asynchronous delivery by worker
+- Retry/backoff/dead-letter instead of event loss
 
-Liefersemantik ist **at-least-once**.  
-Für „exactly-once-Verhalten“ braucht der Consumer Idempotenz (`eventId`-Dedupe).
+Delivery semantics are **at-least-once**.  
+For “exactly-once behavior,” the consumer needs idempotency (`eventId` dedupe).
 
-## Zielarchitektur
+## Target Architecture
 
 `Flow Action -> Outbox -> Worker -> Destination Strategy -> Status/Retry/Observability`
 
-Konkret:
+Concretely:
 
-1. Flow nutzt Action `action.fib.outbox.send.to.destination`
-2. Action schreibt in `fib_outbox_event` + `fib_outbox_delivery`
-3. Dispatcher claimt Deliveries mit Locking
-4. Strategy publiziert an Destination
-5. Status wird aktualisiert (`pending|processing|failed|published|dead`)
+1. Flow uses action `action.fib.outbox.send.to.destination`
+2. Action writes to `fib_outbox_event` + `fib_outbox_delivery`
+3. Dispatcher claims deliveries with locking
+4. Strategy publishes to destination
+5. Status is updated (`pending|processing|failed|published|dead`)
 
-Wichtig:
+Important:
 
-- `event_name` in der Outbox ist das auslösende Business-Event (z. B. `checkout.order.placed`)
-- die Enqueue-Action wird als Metadatum geführt (`meta.source`)
+- `event_name` in the outbox is the triggering business event (e.g. `checkout.order.placed`)
+- the enqueue action is stored as metadata (`meta.source`)
 
-## Kernkomponenten
+## Core Components
 
-- `fib_outbox_event`: Event-Persistenz
-- `fib_outbox_delivery`: Zustellversuche pro Destination
-- `fib_outbox_destination`: Destination-Definitionen
-- `OutboxDispatcher`: Claim/Retry/Backoff/Dead-Letter
-- `OutboxTargetPublisher`: delegiert an Strategy Registry
-- `OutboxDestinationStrategyRegistry`: dynamische Destination-Typen
+- `fib_outbox_event`: event persistence
+- `fib_outbox_delivery`: delivery attempts per destination
+- `fib_outbox_destination`: destination definitions
+- `OutboxDispatcher`: claim/retry/backoff/dead-letter
+- `OutboxTargetPublisher`: delegates to strategy registry
+- `OutboxDestinationStrategyRegistry`: dynamic destination types
 
-## Flow-Builder-Integration
+## Flow Builder Integration
 
 - Action: `action.fib.outbox.send.to.destination`
-- Konfiguration in Action:
+- Configuration in action:
   - `destinationType`
   - `destinationId`
-- Kein globaler Single-Webhook mehr
-- Routing über Event-Pattern ist nicht mehr der primäre Enqueue-Pfad
+- No global single webhook anymore
+- Routing via event pattern is no longer the primary enqueue path
 
-## Destination-Strategien (erweiterbar)
+## Destination Strategies (Extensible)
 
-Strategien werden per Interface + Service-Tag registriert.
+Strategies are registered via interface + service tag.
 
 - Interface: `OutboxDestinationStrategyInterface`
 - Registry: `OutboxDestinationStrategyRegistry`
 - Tag: `fib_outbox.destination_strategy`
 
-Built-in Typen:
+Built-in types:
 
 - `webhook`
 - `messenger`
@@ -76,74 +75,74 @@ Built-in Typen:
 - `centrifugo`
 - `null`
 
-### Neue Destination hinzufügen
+### Add a New Destination
 
-1. Klasse implementieren: `OutboxDestinationStrategyInterface`
-2. `getType()`, `getLabel()`, `getConfigFields()`, `validateConfig()`, `publish()` implementieren
-3. Service in `services.xml` registrieren und mit `fib_outbox.destination_strategy` taggen
+1. Implement class: `OutboxDestinationStrategyInterface`
+2. Implement `getType()`, `getLabel()`, `getConfigFields()`, `validateConfig()`, `publish()`
+3. Register service in `services.xml` and tag it with `fib_outbox.destination_strategy`
 
-Dadurch erscheinen Typ und Konfig-Felder automatisch in der Admin-Destination-Verwaltung und sind im Dispatcher verfügbar.
+This makes the type and config fields appear automatically in Admin destination management and available in the dispatcher.
 
-## Hinweise zu `sftp` und `centrifugo`
+## Notes on `sftp` and `centrifugo`
 
-- `sftp` läuft über Flysystem (`league/flysystem-sftp-v3`), kein direktes `ssh2_*` mehr im Plugin-Code.
-- `centrifugo` nutzt die HTTP-API (`apiUrl`, `apiKey`, `channel`) über Guzzle.
+- `sftp` runs via Flysystem (`league/flysystem-sftp-v3`), no direct `ssh2_*` usage in plugin code anymore.
+- `centrifugo` uses the HTTP API (`apiUrl`, `apiKey`, `channel`) via Guzzle.
 
-## Credential Security (neu)
+## Credential Security (New)
 
-Secrets sollten nicht als Klartext in Destination-Config gespeichert werden.
+Secrets should not be stored as plain text in destination config.
 
-Das Plugin löst deshalb Credential-Referenzen zur Laufzeit auf:
+The plugin therefore resolves credential references at runtime:
 
 - `env:MY_SECRET_ENV`
 - `file:/run/secrets/my_secret`
 
-Mechanik:
+Mechanism:
 
-1. Destination-Config kann `*Ref`-Felder enthalten (z. B. `apiKeyRef`, `passwordRef`, `privateKeyRef`)
-2. `OutboxCredentialResolver` ersetzt diese Werte beim Dispatch durch die echten Secrets
-3. Strategy erhält nur den aufgelösten Wert (`apiKey`, `password`, `privateKey`)
-4. Admin/API-Reads maskieren Secret-Felder als `********`
-5. Beim Speichern werden Mask-Placeholder serverseitig auf bestehende Secret-Werte zurückgeführt (kein Überschreiben mit `********`)
+1. Destination config can contain `*Ref` fields (e.g. `apiKeyRef`, `passwordRef`, `privateKeyRef`)
+2. `OutboxCredentialResolver` replaces these values with real secrets during dispatch
+3. Strategy only receives the resolved value (`apiKey`, `password`, `privateKey`)
+4. Admin/API reads mask secret fields as `********`
+5. On save, mask placeholders are mapped back server-side to existing secret values (no overwrite with `********`)
 
-Empfehlung Produktion:
+Production recommendation:
 
-- Secrets via Docker/K8s-Secret + `env:`/`file:` Referenz bereitstellen
-- direkte Secret-Felder nur für lokale Entwicklung verwenden
+- Provide secrets via Docker/K8s secret + `env:`/`file:` reference
+- Use direct secret fields only for local development
 
-## Integritätsschicht im Flow Builder
+## Integrity Layer in Flow Builder
 
-Bei terminalen Fehlern wird `fib.outbox.delivery.failed` ausgelöst.  
-Damit können Flows auf Integritätsprobleme reagieren (Alert, Ticket, Fallback-Prozess).
+For terminal failures, `fib.outbox.delivery.failed` is triggered.  
+This allows flows to react to integrity issues (alert, ticket, fallback process).
 
-Zusätzlich für Flow-Ziele:
+Additionally for flow targets:
 
 - `fib.outbox.forwarded`
 
-## Dispatch und Status
+## Dispatch and Status
 
-Dispatcher-Ablauf:
+Dispatcher flow:
 
-1. Claim von fälligen Deliveries
-2. Publish über passende Strategy
-3. Erfolg -> `published`
-4. Fehler -> `failed` + `available_at` (Backoff)
-5. max attempts erreicht -> `dead`
+1. Claim due deliveries
+2. Publish via matching strategy
+3. Success -> `published`
+4. Failure -> `failed` + `available_at` (backoff)
+5. Max attempts reached -> `dead`
 
-Event-Status wird aus den Delivery-Status aggregiert.
+Event status is aggregated from delivery statuses.
 
 ## Administration
 
-Bereiche:
+Areas:
 
-- Event-Monitoring (Filter, Status, Lag, Aktionen)
-- Destination-Verwaltung (dynamische Typen und typabhängige Konfig-Felder)
+- Event monitoring (filters, status, lag, actions)
+- Destination management (dynamic types and type-dependent config fields)
 
-## CLI / Betrieb
+## CLI / Operations
 
 - `fib:outbox:enqueue-test`
 - `fib:outbox:dispatch`
 - `fib:outbox:stats`
 - `fib:outbox:reset-stuck`
 
-Scheduled Task dispatcht regelmäßig.
+Scheduled task dispatches regularly.

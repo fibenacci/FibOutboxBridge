@@ -107,7 +107,7 @@ class CentrifugoOutboxDestinationStrategy implements OutboxDestinationStrategyIn
 
         $payload = json_decode((string) $response->getBody(), true, 512, \JSON_THROW_ON_ERROR);
 
-        if ($payload === (array) $payload && !empty($payload['error'])) {
+        if (!empty($payload['error'])) {
             $errorJson = json_encode($payload['error']);
             throw new \RuntimeException(sprintf('Centrifugo publish returned error: %s', $errorJson ?: 'unknown'));
         }

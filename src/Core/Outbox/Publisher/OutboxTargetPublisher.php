@@ -20,34 +20,31 @@ class OutboxTargetPublisher
      * @param array{id: string, key: string, type: string, config: array<string, mixed>} $target
      * @param null|array{deliveryId?: string}                                            $deliveryContext
      */
-    public function publish(DomainEvent $event, array $target, ?array $deliveryContext = null): void
-    {
+    public function publish(
+        DomainEvent $event,
+        array $target,
+        ?array $deliveryContext = null
+    ): void {
         if (empty($target['type'])) {
             throw new \RuntimeException('Outbox delivery has empty destination type.');
         }
 
-        $type = (string) $target['type'];
-
-        $strategy = $this->strategyRegistry->getByType($type);
+        $strategy = $this->strategyRegistry->getByType($target['type']);
 
         if ($strategy === null) {
             throw new \RuntimeException(sprintf('No outbox destination strategy registered for type "%s".', $type));
         }
 
         $config = $target['config'] ?? [];
-
-        if ($config !== (array) $config) {
-            $config = [];
-        }
         $deliveryId = '';
 
-        if ($deliveryContext === (array) $deliveryContext && !empty($deliveryContext['deliveryId'])) {
-            $deliveryId = (string) $deliveryContext['deliveryId'];
+        if (!empty($deliveryContext['deliveryId'])) {
+            $deliveryId = $deliveryContext['deliveryId'];
         }
 
         $context = [
-            'id'         => (string) $target['id'],
-            'key'        => (string) $target['key'],
+            'id'         => $target['id'],
+            'key'        => $target['key'],
             'deliveryId' => $deliveryId,
         ];
 
