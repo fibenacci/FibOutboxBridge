@@ -87,14 +87,9 @@ export default {
 
         loadDestinationTypes() {
             return this.fibOutboxActionService.getDestinationTypes().then((response) => {
-                console.log(response);
-                const payload = response?.data ?? response ?? {};
-                const types = Array.isArray(payload)
-                    ? payload
-                    : (Array.isArray(payload?.data) ? payload.data : []);
+                const payload = response?.data;
 
-                this.destinationTypes = types
-                    .filter((typeDefinition) => typeDefinition?.type && typeDefinition?.label)
+                this.destinationTypes = payload.filter((typeDefinition) => typeDefinition?.type && typeDefinition?.label)
                     .map((typeDefinition) => ({
                         type: typeDefinition.type,
                         label: typeDefinition.label,
