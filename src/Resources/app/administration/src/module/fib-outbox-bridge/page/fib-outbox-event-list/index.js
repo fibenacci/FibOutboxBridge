@@ -1,12 +1,16 @@
 import template from './fib-outbox-event-list.html.twig';
 
-const { Component, Context, Data, Mixin } = Shopware;
-const { Criteria } = Data;
+const {Component, Context, Data, Mixin} = Shopware;
+const {Criteria} = Data;
 
 Component.register('fib-outbox-event-list', {
     template,
 
-    inject: ['repositoryFactory', 'fibOutboxActionService', 'filterFactory'],
+    inject: [
+        'repositoryFactory',
+        'fibOutboxActionService',
+        'filterFactory'
+    ],
 
     mixins: [
         Mixin.getByName('notification'),
@@ -51,16 +55,38 @@ Component.register('fib-outbox-event-list', {
     computed: {
         columns() {
             return [
-                { property: 'status', label: this.$tc('fib-outbox-bridge.list.columns.status'), sortable: true },
-                { property: 'eventName', label: this.$tc('fib-outbox-bridge.list.columns.eventName'), primary: true, sortable: true },
-                { property: 'aggregateType', label: this.$tc('fib-outbox-bridge.list.columns.aggregateType'), sortable: true },
-                { property: 'aggregateId', label: this.$tc('fib-outbox-bridge.list.columns.aggregateId') },
-                { property: 'attempts', label: this.$tc('fib-outbox-bridge.list.columns.attempts'), align: 'right', sortable: true },
-                { property: 'occurredAt', label: this.$tc('fib-outbox-bridge.list.columns.occurredAt'), sortable: true },
-                { property: 'availableAt', label: this.$tc('fib-outbox-bridge.list.columns.availableAt'), sortable: true },
-                { property: 'publishedAt', label: this.$tc('fib-outbox-bridge.list.columns.publishedAt'), sortable: true },
-                { property: 'lockOwner', label: this.$tc('fib-outbox-bridge.list.columns.lockOwner') },
-                { property: 'lastError', label: this.$tc('fib-outbox-bridge.list.columns.lastError') },
+                {property: 'status', label: this.$tc('fib-outbox-bridge.list.columns.status'), sortable: true},
+                {
+                    property: 'eventName',
+                    label: this.$tc('fib-outbox-bridge.list.columns.eventName'),
+                    primary: true,
+                    sortable: true
+                },
+                {
+                    property: 'aggregateType',
+                    label: this.$tc('fib-outbox-bridge.list.columns.aggregateType'),
+                    sortable: true
+                },
+                {property: 'aggregateId', label: this.$tc('fib-outbox-bridge.list.columns.aggregateId')},
+                {
+                    property: 'attempts',
+                    label: this.$tc('fib-outbox-bridge.list.columns.attempts'),
+                    align: 'right',
+                    sortable: true
+                },
+                {property: 'occurredAt', label: this.$tc('fib-outbox-bridge.list.columns.occurredAt'), sortable: true},
+                {
+                    property: 'availableAt',
+                    label: this.$tc('fib-outbox-bridge.list.columns.availableAt'),
+                    sortable: true
+                },
+                {
+                    property: 'publishedAt',
+                    label: this.$tc('fib-outbox-bridge.list.columns.publishedAt'),
+                    sortable: true
+                },
+                {property: 'lockOwner', label: this.$tc('fib-outbox-bridge.list.columns.lockOwner')},
+                {property: 'lastError', label: this.$tc('fib-outbox-bridge.list.columns.lastError')},
             ];
         },
 
@@ -72,11 +98,11 @@ Component.register('fib-outbox-event-list', {
                     label: this.$tc('fib-outbox-bridge.list.columns.status'),
                     placeholder: this.$tc('fib-outbox-bridge.list.columns.status'),
                     options: [
-                        { label: 'pending', value: 'pending' },
-                        { label: 'processing', value: 'processing' },
-                        { label: 'failed', value: 'failed' },
-                        { label: 'published', value: 'published' },
-                        { label: 'dead', value: 'dead' },
+                        {label: 'pending', value: 'pending'},
+                        {label: 'processing', value: 'processing'},
+                        {label: 'failed', value: 'failed'},
+                        {label: 'published', value: 'published'},
+                        {label: 'dead', value: 'dead'},
                     ],
                 },
                 'event-name-filter': {
@@ -173,7 +199,8 @@ Component.register('fib-outbox-event-list', {
                 this.countByStatus('published'),
                 this.countByStatus('dead'),
                 this.getOldestPendingLagSeconds(),
-            ]).then(([pending, processing, failed, published, dead, lagSeconds]) => {
+            ]).then(([
+                         pending, processing, failed, published, dead, lagSeconds]) => {
                 this.summary = {
                     pending,
                     processing,
@@ -240,7 +267,7 @@ Component.register('fib-outbox-event-list', {
             this.loadItems();
         },
 
-        onSortColumn({ sortBy, sortDirection }) {
+        onSortColumn({sortBy, sortDirection}) {
             this.sortBy = sortBy;
             this.sortDirection = sortDirection;
             this.loadItems();
@@ -256,80 +283,71 @@ Component.register('fib-outbox-event-list', {
         runDispatchBatch() {
             this.actionLoading.dispatch = true;
 
-            return this.fibOutboxActionService.dispatch(this.limit)
-                .then((response) => {
-                    const data = response?.data ?? response ?? {};
-                    this.createNotificationSuccess({
-                        message: this.$tc('fib-outbox-bridge.list.notifications.dispatchSuccess', 0, {
-                            claimed: data.claimed ?? 0,
-                            published: data.published ?? 0,
-                            retried: data.retried ?? 0,
-                            dead: data.dead ?? 0,
-                        }),
-                    });
-
-                    return this.refreshAll();
-                })
-                .catch(() => {
-                    this.createNotificationError({
-                        message: this.$tc('fib-outbox-bridge.list.notifications.dispatchError'),
-                    });
-                })
-                .finally(() => {
-                    this.actionLoading.dispatch = false;
+            return this.fibOutboxActionService.dispatch(this.limit).then((response) => {
+                const data = response?.data ?? response ?? {};
+                this.createNotificationSuccess({
+                    message: this.$tc('fib-outbox-bridge.list.notifications.dispatchSuccess', 0, {
+                        claimed: data.claimed ?? 0,
+                        published: data.published ?? 0,
+                        retried: data.retried ?? 0,
+                        dead: data.dead ?? 0,
+                    }),
                 });
+
+                return this.refreshAll();
+            }).catch(() => {
+                this.createNotificationError({
+                    message: this.$tc('fib-outbox-bridge.list.notifications.dispatchError'),
+                });
+            }).finally(() => {
+                this.actionLoading.dispatch = false;
+            });
         },
 
         runResetStuck() {
             this.actionLoading.resetStuck = true;
 
-            return this.fibOutboxActionService.resetStuck()
-                .then((response) => {
-                    const data = response?.data ?? response ?? {};
-                    this.createNotificationSuccess({
-                        message: this.$tc('fib-outbox-bridge.list.notifications.resetStuckSuccess', 0, {
-                            count: data.reset ?? 0,
-                        }),
-                    });
-
-                    return this.refreshAll();
-                })
-                .catch(() => {
-                    this.createNotificationError({
-                        message: this.$tc('fib-outbox-bridge.list.notifications.resetStuckError'),
-                    });
-                })
-                .finally(() => {
-                    this.actionLoading.resetStuck = false;
+            return this.fibOutboxActionService.resetStuck().then((response) => {
+                const data = response?.data ?? response ?? {};
+                this.createNotificationSuccess({
+                    message: this.$tc('fib-outbox-bridge.list.notifications.resetStuckSuccess', 0, {
+                        count: data.reset ?? 0,
+                    }),
                 });
+
+                return this.refreshAll();
+            }).catch(() => {
+                this.createNotificationError({
+                    message: this.$tc('fib-outbox-bridge.list.notifications.resetStuckError'),
+                });
+            }).finally(() => {
+                this.actionLoading.resetStuck = false;
+            });
         },
 
         runRequeueDead() {
             this.actionLoading.requeueDead = true;
 
-            return this.fibOutboxActionService.requeueDead(this.limit)
-                .then((response) => {
-                    const data = response?.data ?? response ?? {};
-                    this.createNotificationSuccess({
-                        message: this.$tc('fib-outbox-bridge.list.notifications.requeueDeadSuccess', 0, {
-                            count: data.requeued ?? 0,
-                        }),
-                    });
-
-                    return this.refreshAll();
-                })
-                .catch(() => {
-                    this.createNotificationError({
-                        message: this.$tc('fib-outbox-bridge.list.notifications.requeueDeadError'),
-                    });
-                })
-                .finally(() => {
-                    this.actionLoading.requeueDead = false;
+            return this.fibOutboxActionService.requeueDead(this.limit).then((response) => {
+                const data = response?.data ?? response ?? {};
+                this.createNotificationSuccess({
+                    message: this.$tc('fib-outbox-bridge.list.notifications.requeueDeadSuccess', 0, {
+                        count: data.requeued ?? 0,
+                    }),
                 });
+
+                return this.refreshAll();
+            }).catch(() => {
+                this.createNotificationError({
+                    message: this.$tc('fib-outbox-bridge.list.notifications.requeueDeadError'),
+                });
+            }).finally(() => {
+                this.actionLoading.requeueDead = false;
+            });
         },
 
         openRouting() {
-            this.$router.push({ name: 'fib.outbox.bridge.routing' });
+            this.$router.push({name: 'fib.outbox.bridge.routing'});
         },
 
         formatDate(value) {

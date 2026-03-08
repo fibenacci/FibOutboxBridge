@@ -1,6 +1,6 @@
 import template from './sw-flow-fib-outbox-send_to_destination-modal.html.twig';
 
-const { Criteria } = Shopware.Data;
+const {Criteria} = Shopware.Data;
 
 export default {
     template,
@@ -70,8 +70,7 @@ export default {
 
     created() {
         this.hydrateConfig();
-        this.loadDestinationTypes()
-            .then(() => this.loadDestinations());
+        this.loadDestinationTypes().then(() => this.loadDestinations());
     },
 
     methods: {
@@ -79,38 +78,37 @@ export default {
             const existingConfig = this.sequence?.config ?? {};
 
             this.config = {
-                destinationType: existingConfig?.destinationType ?? 'webhook',
-                destinationId: existingConfig?.destinationId ?? null,
-                destinationLabel: existingConfig?.destinationLabel ?? null,
-                destinationTechnicalName: existingConfig?.destinationTechnicalName ?? null,
+                destinationType: existingConfig?.destinationType,
+                destinationId: existingConfig?.destinationId,
+                destinationLabel: existingConfig?.destinationLabel,
+                destinationTechnicalName: existingConfig?.destinationTechnicalName,
             };
         },
 
         loadDestinationTypes() {
-            return this.fibOutboxActionService.getDestinationTypes()
-                .then((response) => {
-                    const payload = response?.data ?? response ?? {};
-                    const types = Array.isArray(payload)
-                        ? payload
-                        : (Array.isArray(payload?.data) ? payload.data : []);
+            return this.fibOutboxActionService.getDestinationTypes().then((response) => {
+                console.log(response);
+                const payload = response?.data ?? response ?? {};
+                const types = Array.isArray(payload)
+                    ? payload
+                    : (Array.isArray(payload?.data) ? payload.data : []);
 
-                    this.destinationTypes = types
-                        .filter((typeDefinition) => typeDefinition?.type && typeDefinition?.label)
-                        .map((typeDefinition) => ({
-                            type: typeDefinition.type,
-                            label: typeDefinition.label,
-                        }));
+                this.destinationTypes = types
+                    .filter((typeDefinition) => typeDefinition?.type && typeDefinition?.label)
+                    .map((typeDefinition) => ({
+                        type: typeDefinition.type,
+                        label: typeDefinition.label,
+                    }));
 
-                    if (this.destinationTypes.length > 0) {
-                        const exists = this.destinationTypes.some((typeDefinition) => typeDefinition.type === this.config.destinationType);
-                        if (!exists) {
-                            this.config.destinationType = this.destinationTypes[0].type;
-                        }
+                if (this.destinationTypes.length > 0) {
+                    const exists = this.destinationTypes.some((typeDefinition) => typeDefinition.type === this.config.destinationType);
+                    if (!exists) {
+                        this.config.destinationType = this.destinationTypes[0].type;
                     }
-                })
-                .catch(() => {
-                    this.destinationTypes = [];
-                });
+                }
+            }).catch(() => {
+                this.destinationTypes = [];
+            });
         },
 
         loadDestinations() {
@@ -121,13 +119,11 @@ export default {
             criteria.addFilter(Criteria.equals('type', this.config.destinationType));
             criteria.addSorting(Criteria.sort('name', 'ASC'));
 
-            return this.destinationRepository.search(criteria, Shopware.Context.api)
-                .then((result) => {
-                    this.destinations = result;
-                })
-                .finally(() => {
-                    this.isLoading = false;
-                });
+            return this.destinationRepository.search(criteria, Shopware.Context.api).then((result) => {
+                this.destinations = result;
+            }).finally(() => {
+                this.isLoading = false;
+            });
         },
 
         onClose() {
@@ -157,8 +153,8 @@ export default {
                 config: {
                     destinationType: this.config.destinationType,
                     destinationId: this.config.destinationId,
-                    destinationLabel: selectedDestination?.name ?? null,
-                    destinationTechnicalName: selectedDestination?.technicalName ?? null,
+                    destinationLabel: selectedDestination?.name,
+                    destinationTechnicalName: selectedDestination?.technicalName,
                 },
             };
 
