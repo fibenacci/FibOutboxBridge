@@ -6,7 +6,7 @@ const { Criteria } = Data;
 Component.register('fib-outbox-event-list', {
     template,
 
-    inject: ['repositoryFactory', 'fibOutboxActionService'],
+    inject: ['repositoryFactory', 'fibOutboxActionService', 'filterFactory'],
 
     mixins: [
         Mixin.getByName('notification'),
@@ -22,8 +22,16 @@ Component.register('fib-outbox-event-list', {
             sortBy: 'occurredAt',
             sortDirection: 'DESC',
             isLoading: false,
-            searchTerm: '',
-            statusFilter: '',
+            filterCriteria: [],
+            defaultFilters: [
+                'status-filter',
+                'event-name-filter',
+                'aggregate-type-filter',
+                'aggregate-id-filter',
+                'occurred-at-filter',
+            ],
+            storeKey: 'grid.filter.fib.outbox.event',
+            activeFilterNumber: 0,
             summary: {
                 pending: 0,
                 processing: 0,
@@ -56,15 +64,55 @@ Component.register('fib-outbox-event-list', {
             ];
         },
 
-        statusOptions() {
-            return [
-                { value: '', label: this.$tc('fib-outbox-bridge.list.filters.allStatuses') },
-                { value: 'pending', label: 'pending' },
-                { value: 'processing', label: 'processing' },
-                { value: 'failed', label: 'failed' },
-                { value: 'published', label: 'published' },
-                { value: 'dead', label: 'dead' },
-            ];
+        listFilterOptions() {
+            return {
+                'status-filter': {
+                    property: 'status',
+                    type: 'multi-select-filter',
+                    label: this.$tc('fib-outbox-bridge.list.columns.status'),
+                    placeholder: this.$tc('fib-outbox-bridge.list.columns.status'),
+                    options: [
+                        { label: 'pending', value: 'pending' },
+                        { label: 'processing', value: 'processing' },
+                        { label: 'failed', value: 'failed' },
+                        { label: 'published', value: 'published' },
+                        { label: 'dead', value: 'dead' },
+                    ],
+                },
+                'event-name-filter': {
+                    property: 'eventName',
+                    type: 'string-filter',
+                    label: this.$tc('fib-outbox-bridge.list.columns.eventName'),
+                    placeholder: this.$tc('fib-outbox-bridge.list.columns.eventName'),
+                    criteriaFilterType: 'contains',
+                },
+                'aggregate-type-filter': {
+                    property: 'aggregateType',
+                    type: 'string-filter',
+                    label: this.$tc('fib-outbox-bridge.list.columns.aggregateType'),
+                    placeholder: this.$tc('fib-outbox-bridge.list.columns.aggregateType'),
+                    criteriaFilterType: 'contains',
+                },
+                'aggregate-id-filter': {
+                    property: 'aggregateId',
+                    type: 'string-filter',
+                    label: this.$tc('fib-outbox-bridge.list.columns.aggregateId'),
+                    placeholder: this.$tc('fib-outbox-bridge.list.columns.aggregateId'),
+                    criteriaFilterType: 'contains',
+                },
+                'occurred-at-filter': {
+                    property: 'occurredAt',
+                    label: this.$tc('fib-outbox-bridge.list.columns.occurredAt'),
+                    dateType: 'datetime-local',
+                    fromFieldLabel: null,
+                    toFieldLabel: null,
+                    showTimeframe: true,
+                },
+            };
+        },
+
+        listFilters() {
+            return this.filterFactory.create('fib_outbox_event', this.listFilterOptions);
         },
     },
 
@@ -78,13 +126,9 @@ Component.register('fib-outbox-event-list', {
             const criteria = new Criteria(this.page, this.limit);
             criteria.addSorting(Criteria.sort(this.sortBy, this.sortDirection));
 
-            if (this.searchTerm) {
-                criteria.setTerm(this.searchTerm);
-            }
-
-            if (this.statusFilter) {
-                criteria.addFilter(Criteria.equals('status', this.statusFilter));
-            }
+            this.filterCriteria.forEach((filter) => {
+                criteria.addFilter(filter);
+            });
 
             return criteria;
         },
@@ -96,7 +140,13 @@ Component.register('fib-outbox-event-list', {
 
             this.isLoading = true;
 
-            return this.repository.search(this.buildCriteria(), Context.api)
+            return Shopware.Service('filterService')
+                .mergeWithStoredFilters(this.storeKey, this.buildCriteria())
+                .then((criteria) => {
+                    this.activeFilterNumber = criteria.filters.length;
+
+                    return this.repository.search(criteria, Context.api);
+                })
                 .then((result) => {
                     this.items = result;
                     this.total = result.total;
@@ -175,6 +225,10 @@ Component.register('fib-outbox-event-list', {
             ]);
         },
 
+        onRefresh() {
+            this.refreshAll();
+        },
+
         onPageChange(page) {
             this.page = page;
             this.loadItems();
@@ -192,22 +246,11 @@ Component.register('fib-outbox-event-list', {
             this.loadItems();
         },
 
-        onSearchTermChange() {
+        updateCriteria(criteria) {
+            this.filterCriteria = Array.isArray(criteria) ? criteria : [];
+            this.activeFilterNumber = this.filterCriteria.length;
             this.page = 1;
             this.loadItems();
-        },
-
-        onStatusFilterChange(value) {
-            this.statusFilter = value ?? '';
-            this.page = 1;
-            this.loadItems();
-        },
-
-        clearFilters() {
-            this.searchTerm = '';
-            this.statusFilter = '';
-            this.page = 1;
-            this.refreshAll();
         },
 
         runDispatchBatch() {

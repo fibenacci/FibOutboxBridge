@@ -34,12 +34,6 @@
         >
             {{ $tc('fib-outbox-bridge.list.actions.dispatchBatch') }}
         </sw-button>
-        <sw-button variant="ghost" @click="clearFilters">
-            {{ $tc('fib-outbox-bridge.list.actions.clearFilters') }}
-        </sw-button>
-        <sw-button variant="primary" @click="refreshAll" :is-loading="isLoading">
-            {{ $tc('fib-outbox-bridge.list.actions.refresh') }}
-        </sw-button>
     </template>
 
     <template #content>
@@ -53,28 +47,6 @@
                     <div><strong>{{ $tc('fib-outbox-bridge.list.summary.dead') }}:</strong> {{ summary.dead }}</div>
                     <div><strong>{{ $tc('fib-outbox-bridge.list.summary.lag') }}:</strong> {{ lagLabel() }}</div>
                 </div>
-            </sw-card>
-
-            <sw-card :title="$tc('fib-outbox-bridge.list.filters.title')">
-                <sw-container columns="1fr 220px auto" gap="16px">
-                    <sw-text-field
-                        v-model:value="searchTerm"
-                        :label="$tc('fib-outbox-bridge.list.filters.search')"
-                        @change="onSearchTermChange"
-                    />
-
-                    <sw-single-select
-                        :value="statusFilter"
-                        :options="statusOptions"
-                        label-property="label"
-                        value-property="value"
-                        @update:value="onStatusFilterChange"
-                    />
-
-                    <sw-button @click="refreshAll" :is-loading="isLoading" :disabled="isAnyActionLoading()">
-                        {{ $tc('fib-outbox-bridge.list.actions.refresh') }}
-                    </sw-button>
-                </sw-container>
             </sw-card>
 
             <sw-data-grid
@@ -123,5 +95,24 @@
                 @limit-change="onLimitChange"
             />
         </sw-card-view>
+    </template>
+
+    <template #sidebar>
+        <sw-sidebar>
+            <sw-sidebar-item
+                icon="regular-undo"
+                :title="$tc('sw-product.list.titleSidebarItemRefresh')"
+                @click="onRefresh"
+            />
+
+            <sw-sidebar-filter-panel
+                entity="fib_outbox_event"
+                :store-key="storeKey"
+                :active-filter-number="activeFilterNumber"
+                :filters="listFilters"
+                :defaults="defaultFilters"
+                @criteria-changed="updateCriteria"
+            />
+        </sw-sidebar>
     </template>
 </sw-page>
