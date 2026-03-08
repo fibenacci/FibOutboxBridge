@@ -1,4 +1,4 @@
-Achtung!!! AI Oneshot Prototype. Work in Progress
+Achtung!!! AI Oneshot Prototype. Work in Progress. Demonstration eines Vibe Coding Experiments
 
 
 # FibOutboxBridge
