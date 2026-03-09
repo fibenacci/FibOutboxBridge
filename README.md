@@ -1,4 +1,6 @@
 Warning!!! AI one-shot prototype. Work in progress. Demonstration of a vibe-coding experiment.
+This case is absolutley overengineered! It's only available t understand the principle.  
+
 
 # FibOutboxBridge
 
