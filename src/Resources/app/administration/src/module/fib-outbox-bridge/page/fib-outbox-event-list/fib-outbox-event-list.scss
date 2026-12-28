@@ -1,0 +1,78 @@
+@import "~scss/variables";
+
+.fib-outbox-event-list {
+    .fib-outbox-summary {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 16px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .fib-outbox-summary__tile {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 16px;
+        border: 1px solid $color-gray-300;
+        border-left-width: 4px;
+        border-radius: $border-radius-default;
+    }
+
+    .fib-outbox-summary__tile--pending {
+        border-left-color: $color-shopware-brand-500;
+    }
+
+    .fib-outbox-summary__tile--processing {
+        border-left-color: $color-pumpkin-spice-500;
+    }
+
+    .fib-outbox-summary__tile--failed {
+        border-left-color: $color-pumpkin-spice-500;
+    }
+
+    .fib-outbox-summary__tile--dead {
+        border-left-color: $color-crimson-500;
+    }
+
+    .fib-outbox-summary__tile--published {
+        border-left-color: $color-emerald-500;
+    }
+
+    .fib-outbox-summary__value {
+        color: $color-darkgray-200;
+        font-size: 24px;
+        font-weight: $font-weight-semi-bold;
+        line-height: 1.2;
+    }
+
+    .fib-outbox-summary__label {
+        color: $color-darkgray-200;
+        font-size: $font-size-xs;
+    }
+
+    .fib-outbox-summary__lag {
+        margin: 16px 0 0;
+        color: $color-darkgray-200;
+        font-size: $font-size-xs;
+    }
+
+    .fib-outbox-event-list__routing {
+        margin-right: 8px;
+    }
+
+    .fib-outbox-event-list__grid-card .sw-card__content {
+        padding: 0;
+    }
+
+    .fib-outbox-event-list__error {
+        cursor: help;
+    }
+
+    @media screen and (max-width: 1100px) {
+        .fib-outbox-summary {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+}

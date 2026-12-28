@@ -1,7 +1,18 @@
 import template from './fib-outbox-event-list.html.twig';
+import './fib-outbox-event-list.scss';
 
-const {Component, Context, Data, Mixin} = Shopware;
-const {Criteria} = Data;
+const { Component, Context, Data, Mixin } = Shopware;
+const { Criteria } = Data;
+
+const STATUSES = ['pending', 'processing', 'failed', 'dead', 'published'];
+
+const STATUS_VARIANTS = {
+    pending: 'info',
+    processing: 'warning',
+    failed: 'warning',
+    dead: 'danger',
+    published: 'success',
+};
 
 Component.register('fib-outbox-event-list', {
     template,
@@ -37,14 +48,15 @@ Component.register('fib-outbox-event-list', {
             ],
             storeKey: 'grid.filter.fib.outbox.event',
             activeFilterNumber: 0,
-            summary: {
+            counts: {
                 pending: 0,
                 processing: 0,
                 failed: 0,
-                published: 0,
                 dead: 0,
-                lagSeconds: null,
+                published: 0,
             },
+            lagSeconds: null,
+            confirmAction: null,
             actionLoading: {
                 dispatch: false,
                 resetStuck: false,
@@ -53,80 +65,89 @@ Component.register('fib-outbox-event-list', {
         };
     },
 
+    metaInfo() {
+        return {
+            title: this.$createTitle(),
+        };
+    },
+
     computed: {
+        canEdit() {
+            return this.acl.can('fib_outbox.editor');
+        },
+
+        isAnyActionLoading() {
+            return Object.values(this.actionLoading).some(Boolean);
+        },
+
+        summaryTiles() {
+            return STATUSES.map((status) => ({
+                status,
+                value: this.counts[status],
+                label: this.$tc(`fib-outbox-bridge.list.summary.${status}`),
+            }));
+        },
+
+        lagLabel() {
+            if (this.lagSeconds === null) {
+                return this.$tc('fib-outbox-bridge.list.summary.lagNone');
+            }
+
+            if (this.lagSeconds < 60) {
+                return this.$tc('fib-outbox-bridge.list.summary.lagSeconds', 0, { count: this.lagSeconds });
+            }
+
+            if (this.lagSeconds < 3600) {
+                return this.$tc('fib-outbox-bridge.list.summary.lagMinutes', 0, {
+                    count: Math.floor(this.lagSeconds / 60),
+                });
+            }
+
+            return this.$tc('fib-outbox-bridge.list.summary.lagHours', 0, {
+                count: Math.floor(this.lagSeconds / 3600),
+            });
+        },
+
         columns() {
+            const column = (property, options = {}) => ({
+                property,
+                dataIndex: property,
+                label: this.$tc(`fib-outbox-bridge.list.columns.${property}`),
+                sortable: true,
+                ...options,
+            });
+
             return [
-                {property: 'status', label: this.$tc('fib-outbox-bridge.list.columns.status'), sortable: true},
-                {
-                    property: 'eventName',
-                    label: this.$tc('fib-outbox-bridge.list.columns.eventName'),
-                    primary: true,
-                    sortable: true
-                },
-                {
-                    property: 'aggregateType',
-                    label: this.$tc('fib-outbox-bridge.list.columns.aggregateType'),
-                    sortable: true
-                },
-                {property: 'aggregateId', label: this.$tc('fib-outbox-bridge.list.columns.aggregateId')},
-                {
-                    property: 'attempts',
-                    label: this.$tc('fib-outbox-bridge.list.columns.attempts'),
-                    align: 'right',
-                    sortable: true
-                },
-                {property: 'occurredAt', label: this.$tc('fib-outbox-bridge.list.columns.occurredAt'), sortable: true},
-                {
-                    property: 'availableAt',
-                    label: this.$tc('fib-outbox-bridge.list.columns.availableAt'),
-                    sortable: true
-                },
-                {
-                    property: 'publishedAt',
-                    label: this.$tc('fib-outbox-bridge.list.columns.publishedAt'),
-                    sortable: true
-                },
-                {property: 'lockOwner', label: this.$tc('fib-outbox-bridge.list.columns.lockOwner')},
-                {property: 'lastError', label: this.$tc('fib-outbox-bridge.list.columns.lastError')},
+                column('status', { width: '170px' }),
+                column('eventName', { primary: true }),
+                column('aggregateId', { sortable: false }),
+                column('attempts', { align: 'right', width: '110px' }),
+                column('occurredAt', { width: '170px' }),
+                column('availableAt', { width: '170px' }),
+                column('lastError', { sortable: false }),
             ];
         },
 
         listFilterOptions() {
+            const stringFilter = (property) => ({
+                property,
+                type: 'string-filter',
+                label: this.$tc(`fib-outbox-bridge.list.filters.${property}`),
+                placeholder: this.$tc(`fib-outbox-bridge.list.filters.${property}`),
+                criteriaFilterType: 'contains',
+            });
+
             return {
                 'status-filter': {
                     property: 'status',
                     type: 'multi-select-filter',
                     label: this.$tc('fib-outbox-bridge.list.columns.status'),
                     placeholder: this.$tc('fib-outbox-bridge.list.columns.status'),
-                    options: [
-                        {label: 'pending', value: 'pending'},
-                        {label: 'processing', value: 'processing'},
-                        {label: 'failed', value: 'failed'},
-                        {label: 'published', value: 'published'},
-                        {label: 'dead', value: 'dead'},
-                    ],
+                    options: STATUSES.map((status) => ({ label: this.statusLabel(status), value: status })),
                 },
-                'event-name-filter': {
-                    property: 'eventName',
-                    type: 'string-filter',
-                    label: this.$tc('fib-outbox-bridge.list.columns.eventName'),
-                    placeholder: this.$tc('fib-outbox-bridge.list.columns.eventName'),
-                    criteriaFilterType: 'contains',
-                },
-                'aggregate-type-filter': {
-                    property: 'aggregateType',
-                    type: 'string-filter',
-                    label: this.$tc('fib-outbox-bridge.list.columns.aggregateType'),
-                    placeholder: this.$tc('fib-outbox-bridge.list.columns.aggregateType'),
-                    criteriaFilterType: 'contains',
-                },
-                'aggregate-id-filter': {
-                    property: 'aggregateId',
-                    type: 'string-filter',
-                    label: this.$tc('fib-outbox-bridge.list.columns.aggregateId'),
-                    placeholder: this.$tc('fib-outbox-bridge.list.columns.aggregateId'),
-                    criteriaFilterType: 'contains',
-                },
+                'event-name-filter': stringFilter('eventName'),
+                'aggregate-type-filter': stringFilter('aggregateType'),
+                'aggregate-id-filter': stringFilter('aggregateId'),
                 'occurred-at-filter': {
                     property: 'occurredAt',
                     label: this.$tc('fib-outbox-bridge.list.columns.occurredAt'),
@@ -152,19 +173,12 @@ Component.register('fib-outbox-event-list', {
         buildCriteria() {
             const criteria = new Criteria(this.page, this.limit);
             criteria.addSorting(Criteria.sort(this.sortBy, this.sortDirection));
-
-            this.filterCriteria.forEach((filter) => {
-                criteria.addFilter(filter);
-            });
+            this.filterCriteria.forEach((filter) => criteria.addFilter(filter));
 
             return criteria;
         },
 
         loadItems() {
-            if (!this.repository) {
-                return Promise.resolve();
-            }
-
             this.isLoading = true;
 
             return Shopware.Service('filterService')
@@ -189,27 +203,11 @@ Component.register('fib-outbox-event-list', {
         },
 
         loadSummary() {
-            if (!this.repository) {
-                return Promise.resolve();
-            }
+            const counts = STATUSES.map((status) => this.countByStatus(status));
 
-            return Promise.all([
-                this.countByStatus('pending'),
-                this.countByStatus('processing'),
-                this.countByStatus('failed'),
-                this.countByStatus('published'),
-                this.countByStatus('dead'),
-                this.getOldestPendingLagSeconds(),
-            ]).then(([
-                         pending, processing, failed, published, dead, lagSeconds]) => {
-                this.summary = {
-                    pending,
-                    processing,
-                    failed,
-                    published,
-                    dead,
-                    lagSeconds,
-                };
+            return Promise.all([...counts, this.loadLagSeconds()]).then((results) => {
+                this.lagSeconds = results.pop();
+                this.counts = Object.fromEntries(STATUSES.map((status, index) => [status, results[index]]));
             }).catch(() => {
                 this.createNotificationError({
                     message: this.$tc('fib-outbox-bridge.list.notifications.summaryError'),
@@ -224,193 +222,125 @@ Component.register('fib-outbox-event-list', {
             return this.repository.search(criteria, Context.api).then((result) => result.total ?? 0);
         },
 
-        getOldestPendingLagSeconds() {
+        loadLagSeconds() {
             const criteria = new Criteria(1, 1);
             criteria.addFilter(Criteria.equals('status', 'pending'));
             criteria.addSorting(Criteria.sort('occurredAt', 'ASC'));
 
             return this.repository.search(criteria, Context.api).then((result) => {
-                const first = result?.first?.() ?? result?.[0];
-                const occurredAt = first?.occurredAt;
+                const occurredAt = new Date(result.first()?.occurredAt).getTime();
 
-                if (!occurredAt) {
-                    return null;
-                }
-
-                const occurredTs = new Date(occurredAt).getTime();
-                if (Number.isNaN(occurredTs)) {
-                    return null;
-                }
-
-                return Math.max(0, Math.floor((Date.now() - occurredTs) / 1000));
+                return Number.isNaN(occurredAt) ? null : Math.max(0, Math.floor((Date.now() - occurredAt) / 1000));
             });
         },
 
         refreshAll() {
-            return Promise.all([
-                this.loadItems(),
-                this.loadSummary(),
-            ]);
+            return Promise.all([this.loadItems(), this.loadSummary()]);
         },
 
         onRefresh() {
             this.refreshAll();
         },
 
-        onPageChange(page) {
+        onPageChange({ page, limit }) {
             this.page = page;
-            this.loadItems();
-        },
-
-        onLimitChange(limit) {
             this.limit = limit;
-            this.page = 1;
             this.loadItems();
         },
 
-        onSortColumn({sortBy, sortDirection}) {
+        onSortColumn(column) {
+            const sortBy = column.dataIndex;
+
+            this.sortDirection = this.sortBy === sortBy && this.sortDirection === 'ASC' ? 'DESC' : 'ASC';
             this.sortBy = sortBy;
-            this.sortDirection = sortDirection;
             this.loadItems();
         },
 
         updateCriteria(criteria) {
             this.filterCriteria = Array.isArray(criteria) ? criteria : [];
-            this.activeFilterNumber = this.filterCriteria.length;
             this.page = 1;
             this.loadItems();
         },
 
-        runDispatchBatch() {
-            this.actionLoading.dispatch = true;
+        onConfirmAction() {
+            const action = this.confirmAction;
+            this.confirmAction = null;
 
-            return this.fibOutboxActionService.dispatch(this.limit).then((response) => {
-                const data = response?.data ?? response ?? {};
+            return action === 'resetStuck' ? this.runResetStuck() : this.runRequeueDead();
+        },
+
+        runAction(name, request, successParameters) {
+            this.actionLoading[name] = true;
+
+            return request().then((response) => {
                 this.createNotificationSuccess({
-                    message: this.$tc('fib-outbox-bridge.list.notifications.dispatchSuccess', 0, {
-                        claimed: data.claimed ?? 0,
-                        published: data.published ?? 0,
-                        retried: data.retried ?? 0,
-                        dead: data.dead ?? 0,
-                    }),
+                    message: this.$tc(
+                        `fib-outbox-bridge.list.notifications.${name}Success`,
+                        0,
+                        successParameters(response.data),
+                    ),
                 });
 
                 return this.refreshAll();
             }).catch(() => {
                 this.createNotificationError({
-                    message: this.$tc('fib-outbox-bridge.list.notifications.dispatchError'),
+                    message: this.$tc(`fib-outbox-bridge.list.notifications.${name}Error`),
                 });
             }).finally(() => {
-                this.actionLoading.dispatch = false;
+                this.actionLoading[name] = false;
             });
+        },
+
+        runDispatchBatch() {
+            return this.runAction('dispatch', () => this.fibOutboxActionService.dispatch(this.limit), (data) => ({
+                published: data.published ?? 0,
+                retried: data.retried ?? 0,
+                dead: data.dead ?? 0,
+            }));
         },
 
         runResetStuck() {
-            this.actionLoading.resetStuck = true;
-
-            return this.fibOutboxActionService.resetStuck().then((response) => {
-                const data = response?.data ?? response ?? {};
-                this.createNotificationSuccess({
-                    message: this.$tc('fib-outbox-bridge.list.notifications.resetStuckSuccess', 0, {
-                        count: data.reset ?? 0,
-                    }),
-                });
-
-                return this.refreshAll();
-            }).catch(() => {
-                this.createNotificationError({
-                    message: this.$tc('fib-outbox-bridge.list.notifications.resetStuckError'),
-                });
-            }).finally(() => {
-                this.actionLoading.resetStuck = false;
-            });
+            return this.runAction('resetStuck', () => this.fibOutboxActionService.resetStuck(), (data) => ({
+                count: data.reset ?? 0,
+            }));
         },
 
         runRequeueDead() {
-            this.actionLoading.requeueDead = true;
-
-            return this.fibOutboxActionService.requeueDead(this.limit).then((response) => {
-                const data = response?.data ?? response ?? {};
-                this.createNotificationSuccess({
-                    message: this.$tc('fib-outbox-bridge.list.notifications.requeueDeadSuccess', 0, {
-                        count: data.requeued ?? 0,
-                    }),
-                });
-
-                return this.refreshAll();
-            }).catch(() => {
-                this.createNotificationError({
-                    message: this.$tc('fib-outbox-bridge.list.notifications.requeueDeadError'),
-                });
-            }).finally(() => {
-                this.actionLoading.requeueDead = false;
-            });
+            return this.runAction('requeueDead', () => this.fibOutboxActionService.requeueDead(this.limit), (data) => ({
+                count: data.requeued ?? 0,
+            }));
         },
 
         openRouting() {
-            this.$router.push({name: 'fib.outbox.bridge.routing'});
+            this.$router.push({ name: 'fib.outbox.bridge.routing' });
         },
 
         formatDate(value) {
-            return value ? (Shopware.Utils.format.date(value) || value) : '—';
+            return value ? Shopware.Utils.format.date(value, {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+            }) : '—';
+        },
+
+        statusLabel(status) {
+            return this.$tc(`fib-outbox-bridge.list.status.${status}`);
         },
 
         statusVariant(status) {
-            if (status === 'published') {
-                return 'success';
-            }
-            if (status === 'pending') {
-                return 'info';
-            }
-            if (status === 'processing') {
-                return 'warning';
-            }
-            if (status === 'dead') {
-                return 'danger';
-            }
-            if (status === 'failed') {
-                return 'danger';
-            }
-
-            return 'neutral';
+            return STATUS_VARIANTS[status] ?? 'neutral';
         },
 
-        lagLabel() {
-            if (this.summary.lagSeconds === null || this.summary.lagSeconds === undefined) {
-                return '—';
-            }
-
-            const seconds = Number(this.summary.lagSeconds);
-            if (Number.isNaN(seconds)) {
-                return '—';
-            }
-
-            if (seconds < 60) {
-                return `${seconds}s`;
-            }
-
-            if (seconds < 3600) {
-                return `${Math.floor(seconds / 60)}m`;
-            }
-
-            return `${Math.floor(seconds / 3600)}h`;
+        isWaiting(item) {
+            return item.status === 'pending' || item.status === 'failed';
         },
 
-        shortText(value, max = 120) {
-            if (!value) {
-                return '—';
-            }
-
+        shortText(value, max) {
             const text = String(value);
-            if (text.length <= max) {
-                return text;
-            }
 
-            return `${text.slice(0, max)}…`;
-        },
-
-        isAnyActionLoading() {
-            return this.actionLoading.dispatch || this.actionLoading.resetStuck || this.actionLoading.requeueDead;
+            return text.length <= max ? text : `${text.slice(0, max)}…`;
         },
     },
 });
