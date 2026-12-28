@@ -3,9 +3,20 @@
            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
            xsi:schemaLocation="http://symfony.com/schema/dic/services http://symfony.com/schema/dic/services/services-1.0.xsd">
 
+    <parameters>
+        <!-- Seconds. A destination that hangs must not hold a worker longer than this. -->
+        <parameter key="fib_outbox.http_client.connect_timeout">5</parameter>
+        <parameter key="fib_outbox.http_client.timeout">10</parameter>
+    </parameters>
+
     <services>
         <defaults autowire="true" autoconfigure="true" public="false"/>
-        <service id="fib_outbox.http_client" class="GuzzleHttp\Client"/>
+        <service id="fib_outbox.http_client" class="GuzzleHttp\Client">
+            <argument type="collection">
+                <argument key="connect_timeout">%fib_outbox.http_client.connect_timeout%</argument>
+                <argument key="timeout">%fib_outbox.http_client.timeout%</argument>
+            </argument>
+        </service>
         <service id="Fib\OutboxBridge\Core\Outbox\Security\OutboxCredentialResolverInterface" alias="Fib\OutboxBridge\Core\Outbox\Security\OutboxCredentialResolver"/>
         <service id="Fib\OutboxBridge\Core\Outbox\Security\OutboxSecretConfigMasker"/>
         <service id="Fib\OutboxBridge\Core\Outbox\Security\OutboxCredentialResolver">
