@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Tests\Unit\Core\Outbox\Publisher;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyInterface;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyRegistry;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
@@ -18,6 +19,7 @@ final class OutboxTargetPublisherTest extends TestCase
     public function testEventIsPublishedToTheStrategyOfTheTargetTypeWithResolvedConfig(): void
     {
         $event    = $this->createEvent();
+        $answer   = new DeliveryResult(200, 'req-1');
         $strategy = $this->createMock(OutboxDestinationStrategyInterface::class);
         $strategy->method('getType')->willReturn('webhook');
         $strategy->expects(self::once())->method('validateConfig')->with(['apiKey' => 'resolved']);
@@ -25,18 +27,20 @@ final class OutboxTargetPublisherTest extends TestCase
             $event,
             ['id'     => 'destination-1', 'key' => 'erp', 'deliveryId' => 'delivery-1'],
             ['apiKey' => 'resolved'],
-        );
+        )->willReturn($answer);
 
         $resolver = $this->createMock(OutboxCredentialResolverInterface::class);
         $resolver->method('resolveConfig')->with(['apiKeyRef' => 'env:API_KEY'])->willReturn(['apiKey' => 'resolved']);
 
         $publisher = new OutboxTargetPublisher(new OutboxDestinationStrategyRegistry([$strategy]), $resolver);
 
-        $publisher->publish(
+        $result = $publisher->publish(
             $event,
             ['id'         => 'destination-1', 'key' => 'erp', 'type' => 'webhook', 'config' => ['apiKeyRef' => 'env:API_KEY']],
             ['deliveryId' => 'delivery-1'],
         );
+
+        self::assertSame($answer, $result);
     }
 
     public function testUnknownTargetTypeIsRejectedNamingTheType(): void

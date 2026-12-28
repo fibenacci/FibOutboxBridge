@@ -36,5 +36,5 @@ interface OutboxDestinationStrategyInterface
      *
      * @throws PermanentDeliveryException when repeating the delivery cannot succeed; any other exception is retried
      */
-    public function publish(DomainEvent $event, array $context, array $config): void;
+    public function publish(DomainEvent $event, array $context, array $config): DeliveryResult;
 }

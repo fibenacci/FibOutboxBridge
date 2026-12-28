@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Fib\OutboxBridge\Tests\Integration\Core\Outbox\Service;
 
 use Fib\OutboxBridge\Core\Outbox\Config\OutboxSettings;
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\DeliveryFailedException;
 use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyRegistry;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
@@ -183,6 +185,45 @@ final class OutboxDispatcherTest extends DatabaseTestCase
         self::assertSame(1, (int) $delivery['attempts']);
         self::assertSame('HTTP 400', $delivery['last_error']);
         self::assertSame(OutboxDeliveryResultEvent::EVENT_NAME_FAILED, $announced[1]);
+    }
+
+    public function testAnswerOfTheDestinationIsStoredWithTheDelivery(): void
+    {
+        $event  = $this->appendEvent();
+        $answer = new DeliveryResult(202, 'req-4711', ['jobId' => 'job-9']);
+
+        $this->createDispatcher(new RecordingStrategy(result: $answer))->dispatchBatch();
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(202, (int) $delivery['http_status']);
+        self::assertSame('req-4711', $delivery['remote_id']);
+        self::assertSame(['jobId' => 'job-9'], json_decode((string) $delivery['details'], true));
+    }
+
+    public function testHttpStatusOfAFailedAttemptIsStoredWithTheDelivery(): void
+    {
+        $retried = $this->appendEvent();
+        $this->createDispatcher(new RecordingStrategy(failure: new DeliveryFailedException('HTTP 503', 503)))->dispatchBatch();
+
+        self::assertSame(503, (int) $this->fetchDelivery($retried->getId())['http_status']);
+    }
+
+    public function testHttpStatusOfARejectedDeliveryIsStoredWithTheDelivery(): void
+    {
+        $event = $this->appendEvent();
+        $this->createDispatcher(new RecordingStrategy(failure: new PermanentDeliveryException('HTTP 422', 422)))->dispatchBatch();
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_DEAD, $delivery['status']);
+        self::assertSame(422, (int) $delivery['http_status']);
+    }
+
+    public function testFailureWithoutAnHttpAnswerStoresNoStatus(): void
+    {
+        $event = $this->appendEvent();
+        $this->createDispatcher(new RecordingStrategy(failure: new \RuntimeException('connection refused')))->dispatchBatch();
+
+        self::assertNull($this->fetchDelivery($event->getId())['http_status']);
     }
 
     public function testEachDeliveryGetsAFullLockWhenItsTurnComes(): void

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Core\Outbox\Destination\Strategy;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\DeliveryFailedException;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyInterface;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use GuzzleHttp\ClientInterface;
@@ -74,7 +76,7 @@ class CentrifugoOutboxDestinationStrategy implements OutboxDestinationStrategyIn
         }
     }
 
-    public function publish(DomainEvent $event, array $context, array $config): void
+    public function publish(DomainEvent $event, array $context, array $config): DeliveryResult
     {
         $this->validateConfig($config);
 
@@ -102,7 +104,9 @@ class CentrifugoOutboxDestinationStrategy implements OutboxDestinationStrategyIn
         }
 
         if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
-            throw new \RuntimeException(sprintf('Centrifugo publish failed with HTTP %d.', $response->getStatusCode()));
+            $status = $response->getStatusCode();
+
+            throw new DeliveryFailedException(sprintf('Centrifugo publish failed with HTTP %d.', $status), $status);
         }
 
         $payload = json_decode((string) $response->getBody(), true, 512, \JSON_THROW_ON_ERROR);
@@ -111,5 +115,7 @@ class CentrifugoOutboxDestinationStrategy implements OutboxDestinationStrategyIn
             $errorJson = json_encode($payload['error']);
             throw new \RuntimeException(sprintf('Centrifugo publish returned error: %s', $errorJson ?: 'unknown'));
         }
+
+        return new DeliveryResult($response->getStatusCode());
     }
 }

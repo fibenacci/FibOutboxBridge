@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Tests\Unit\Core\Outbox\Destination\Strategy;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\DeliveryFailedException;
 use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Destination\Strategy\WebhookOutboxDestinationStrategy;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
@@ -116,6 +117,35 @@ final class WebhookOutboxDestinationStrategyTest extends TestCase
         yield 'unavailable' => [503];
 
         yield 'redirect' => [302];
+    }
+
+    public function testSuccessReportsTheStatusAndTheReceiversRequestId(): void
+    {
+        $result = $this->createStrategy(new Response(202, ['X-Request-Id' => 'req-4711']))
+            ->publish($this->createEvent(), self::CONTEXT, ['url' => 'https://erp.example.test/hook']);
+
+        self::assertSame(202, $result->httpStatus);
+        self::assertSame('req-4711', $result->remoteId);
+    }
+
+    public function testSuccessWithoutARequestIdReportsNone(): void
+    {
+        $result = $this->createStrategy(new Response(204))
+            ->publish($this->createEvent(), self::CONTEXT, ['url' => 'https://erp.example.test/hook']);
+
+        self::assertSame(204, $result->httpStatus);
+        self::assertNull($result->remoteId);
+    }
+
+    public function testFailureCarriesTheHttpStatus(): void
+    {
+        try {
+            $this->createStrategy(new Response(503))
+                ->publish($this->createEvent(), self::CONTEXT, ['url' => 'https://erp.example.test/hook']);
+            self::fail('A 503 must fail the delivery.');
+        } catch (DeliveryFailedException $exception) {
+            self::assertSame(503, $exception->getHttpStatus());
+        }
     }
 
     public function testConnectionFailureIsRetryable(): void

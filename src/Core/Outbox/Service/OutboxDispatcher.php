@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fib\OutboxBridge\Core\Outbox\Service;
 
 use Fib\OutboxBridge\Core\Outbox\Config\OutboxSettings;
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\DeliveryFailedException;
 use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Flow\OutboxDeliveryResultEvent;
@@ -84,7 +85,7 @@ class OutboxDispatcher
             $event  = DomainEvent::fromOutboxRow($row);
 
             try {
-                $this->targetPublisher->publish($event, $target, [
+                $deliveryResult = $this->targetPublisher->publish($event, $target, [
                     'deliveryId' => $deliveryId,
                 ]);
             } catch (\Throwable $exception) {
@@ -92,6 +93,7 @@ class OutboxDispatcher
                 $attempts     = ((int) ($row['delivery_attempts'] ?? 0)) + 1;
                 $errorMessage = $exception->getMessage();
                 $isPermanent  = $exception instanceof PermanentDeliveryException;
+                $httpStatus   = $exception instanceof DeliveryFailedException ? $exception->getHttpStatus() : null;
 
                 if ($isPermanent || $attempts >= $this->settings->getMaxAttempts()) {
                     $stored = $this->repository->markDeliveryDead(
@@ -100,6 +102,7 @@ class OutboxDispatcher
                         $lockOwner,
                         $attempts,
                         $errorMessage,
+                        $httpStatus,
                     );
 
                     if ($stored) {
@@ -118,6 +121,7 @@ class OutboxDispatcher
                         $attempts,
                         $availableAt,
                         $errorMessage,
+                        $httpStatus,
                     );
 
                     if ($stored) {
@@ -139,7 +143,7 @@ class OutboxDispatcher
                 continue;
             }
 
-            if ($this->repository->markDeliveryPublished($deliveryId, $eventId, $lockOwner)) {
+            if ($this->repository->markDeliveryPublished($deliveryId, $eventId, $lockOwner, $deliveryResult)) {
                 ++$result['published'];
             } else {
                 $this->skipLostDelivery($result, $deliveryId, $eventId);

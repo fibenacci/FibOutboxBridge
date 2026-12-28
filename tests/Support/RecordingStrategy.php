@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Tests\Support;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyInterface;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 
@@ -18,6 +19,7 @@ final class RecordingStrategy implements OutboxDestinationStrategyInterface
         private readonly string $type = 'recording',
         private readonly ?\Throwable $failure = null,
         private readonly ?\Closure $onPublish = null,
+        private readonly ?DeliveryResult $result = null,
     ) {
     }
 
@@ -40,7 +42,7 @@ final class RecordingStrategy implements OutboxDestinationStrategyInterface
     {
     }
 
-    public function publish(DomainEvent $event, array $context, array $config): void
+    public function publish(DomainEvent $event, array $context, array $config): DeliveryResult
     {
         if ($this->onPublish !== null) {
             ($this->onPublish)($event, $context);
@@ -51,5 +53,7 @@ final class RecordingStrategy implements OutboxDestinationStrategyInterface
         }
 
         $this->published[] = ['event' => $event, 'context' => $context, 'config' => $config];
+
+        return $this->result ?? new DeliveryResult();
     }
 }
