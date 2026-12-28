@@ -3,9 +3,24 @@ services:
         build:
             context: .docker
         working_dir: /app
+        environment:
+            DATABASE_URL: mysql://root@mariadb:3306/outbox_test
         volumes:
             - .:/app
             - composer-cache:/tmp/composer/cache
+
+    mariadb:
+        image: mariadb:10.11
+        environment:
+            MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+            MARIADB_DATABASE: outbox_test
+        tmpfs:
+            - /var/lib/mysql
+        healthcheck:
+            test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+            interval: 3s
+            timeout: 3s
+            retries: 40
 
 volumes:
     composer-cache:
