@@ -26,7 +26,8 @@ class OutboxSettings
     {
         $value = $this->systemConfigService->getInt(self::CONFIG_PREFIX . 'lockSeconds');
 
-        return max(5, min(900, $value));
+        // The floor keeps the lock longer than one delivery can take; a second worker would deliver it again.
+        return max(30, min(900, $value));
     }
 
     public function getMaxAttempts(): int

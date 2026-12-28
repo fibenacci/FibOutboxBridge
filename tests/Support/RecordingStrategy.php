@@ -17,6 +17,7 @@ final class RecordingStrategy implements OutboxDestinationStrategyInterface
     public function __construct(
         private readonly string $type = 'recording',
         private readonly ?\Throwable $failure = null,
+        private readonly ?\Closure $onPublish = null,
     ) {
     }
 
@@ -41,6 +42,10 @@ final class RecordingStrategy implements OutboxDestinationStrategyInterface
 
     public function publish(DomainEvent $event, array $context, array $config): void
     {
+        if ($this->onPublish !== null) {
+            ($this->onPublish)($event, $context);
+        }
+
         if ($this->failure !== null) {
             throw $this->failure;
         }

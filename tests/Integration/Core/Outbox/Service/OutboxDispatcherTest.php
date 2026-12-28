@@ -7,6 +7,7 @@ namespace Fib\OutboxBridge\Tests\Integration\Core\Outbox\Service;
 use Fib\OutboxBridge\Core\Outbox\Config\OutboxSettings;
 use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyRegistry;
+use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Flow\OutboxDeliveryResultEvent;
 use Fib\OutboxBridge\Core\Outbox\Publisher\OutboxTargetPublisher;
 use Fib\OutboxBridge\Core\Outbox\Repository\OutboxRepository;
@@ -28,7 +29,7 @@ final class OutboxDispatcherTest extends DatabaseTestCase
 
         $result = $this->createDispatcher($strategy)->dispatchBatch();
 
-        self::assertSame(['claimed' => 1, 'published' => 1, 'retried' => 0, 'dead' => 0, 'errors' => 0, 'expired' => 0], $result);
+        self::assertSame(['claimed' => 1, 'published' => 1, 'retried' => 0, 'dead' => 0, 'errors' => 0, 'expired' => 0, 'skipped' => 0], $result);
         self::assertCount(1, $strategy->published);
         self::assertSame($event->getId(), $strategy->published[0]['event']->getId());
         self::assertSame(['orderId' => 'order-1'], $strategy->published[0]['event']->getPayload());
@@ -57,7 +58,7 @@ final class OutboxDispatcherTest extends DatabaseTestCase
 
         $result = $this->createDispatcher(new RecordingStrategy(failure: new \RuntimeException('HTTP 503')))->dispatchBatch();
 
-        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 1, 'dead' => 0, 'errors' => 1, 'expired' => 0], $result);
+        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 1, 'dead' => 0, 'errors' => 1, 'expired' => 0, 'skipped' => 0], $result);
 
         $delivery = $this->fetchDelivery($event->getId());
         self::assertSame(OutboxRepository::STATUS_FAILED, $delivery['status']);
@@ -101,7 +102,7 @@ final class OutboxDispatcherTest extends DatabaseTestCase
             eventDispatcher: $eventDispatcher,
         )->dispatchBatch();
 
-        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 1, 'expired' => 0], $result);
+        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 1, 'expired' => 0, 'skipped' => 0], $result);
 
         $delivery = $this->fetchDelivery($event->getId());
         self::assertSame(OutboxRepository::STATUS_DEAD, $delivery['status']);
@@ -121,7 +122,7 @@ final class OutboxDispatcherTest extends DatabaseTestCase
 
         $result = $this->createDispatcher($strategy)->dispatchBatch();
 
-        self::assertSame(['claimed' => 1, 'published' => 1, 'retried' => 0, 'dead' => 0, 'errors' => 0, 'expired' => 1], $result);
+        self::assertSame(['claimed' => 1, 'published' => 1, 'retried' => 0, 'dead' => 0, 'errors' => 0, 'expired' => 1, 'skipped' => 0], $result);
         self::assertCount(1, $strategy->published);
 
         $delivery = $this->fetchDelivery($event->getId());
@@ -149,7 +150,7 @@ final class OutboxDispatcherTest extends DatabaseTestCase
 
         $result = $this->createDispatcher($strategy, maxAttempts: 3, eventDispatcher: $eventDispatcher)->dispatchBatch();
 
-        self::assertSame(['claimed' => 0, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 0, 'expired' => 1], $result);
+        self::assertSame(['claimed' => 0, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 0, 'expired' => 1, 'skipped' => 0], $result);
         self::assertSame([], $strategy->published);
         self::assertSame(OutboxRepository::STATUS_DEAD, $this->fetchDelivery($event->getId())['status']);
         self::assertInstanceOf(OutboxDeliveryResultEvent::class, $announced[0]);
@@ -175,13 +176,94 @@ final class OutboxDispatcherTest extends DatabaseTestCase
             eventDispatcher: $eventDispatcher,
         )->dispatchBatch();
 
-        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 1, 'expired' => 0], $result);
+        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 1, 'expired' => 0, 'skipped' => 0], $result);
 
         $delivery = $this->fetchDelivery($event->getId());
         self::assertSame(OutboxRepository::STATUS_DEAD, $delivery['status']);
         self::assertSame(1, (int) $delivery['attempts']);
         self::assertSame('HTTP 400', $delivery['last_error']);
         self::assertSame(OutboxDeliveryResultEvent::EVENT_NAME_FAILED, $announced[1]);
+    }
+
+    public function testEachDeliveryGetsAFullLockWhenItsTurnComes(): void
+    {
+        $this->appendEvent();
+        $this->appendEvent();
+
+        $locksSeenAtPublish = [];
+        $strategy           = new RecordingStrategy(onPublish: function (DomainEvent $event, array $context) use (&$locksSeenAtPublish): void {
+            $locksSeenAtPublish[] = (string) $this->connection->fetchOne(
+                'SELECT `locked_until` FROM `fib_outbox_delivery` WHERE `id` = :id',
+                ['id' => $context['deliveryId']],
+            );
+
+            // The delivery in front took so long that the lock of the one behind it ran out.
+            $this->connection->executeStatement(
+                'UPDATE `fib_outbox_delivery` SET `locked_until` = :past WHERE `id` != :id AND `status` = :processing',
+                ['past' => self::storageTime('-1 second'), 'id' => $context['deliveryId'], 'processing' => OutboxRepository::STATUS_PROCESSING],
+            );
+        });
+
+        $result = $this->createDispatcher($strategy)->dispatchBatch();
+
+        self::assertSame(2, $result['published']);
+        self::assertCount(2, $locksSeenAtPublish);
+        self::assertGreaterThan(self::storageTime('+50 seconds'), $locksSeenAtPublish[1]);
+    }
+
+    public function testDeliveryTakenOverByAnotherWorkerIsLeftToThatWorker(): void
+    {
+        $this->appendEvent();
+        $this->appendEvent();
+
+        $strategy = new RecordingStrategy(onPublish: function (DomainEvent $event, array $context): void {
+            $this->connection->executeStatement(
+                'UPDATE `fib_outbox_delivery` SET `lock_owner` = :other WHERE `id` != :id AND `status` = :processing',
+                ['other' => 'other-worker:1', 'id' => $context['deliveryId'], 'processing' => OutboxRepository::STATUS_PROCESSING],
+            );
+        });
+
+        $result = $this->createDispatcher($strategy)->dispatchBatch();
+
+        self::assertSame(
+            ['claimed' => 2, 'published' => 1, 'retried' => 0, 'dead' => 0, 'errors' => 0, 'expired' => 0, 'skipped' => 1],
+            $result,
+        );
+        self::assertCount(1, $strategy->published);
+
+        $left = $this->connection->fetchAssociative(
+            'SELECT `status`, `lock_owner`, `attempts` FROM `fib_outbox_delivery` WHERE `status` != :published',
+            ['published' => OutboxRepository::STATUS_PUBLISHED],
+        );
+
+        self::assertSame(['status' => OutboxRepository::STATUS_PROCESSING, 'lock_owner' => 'other-worker:1', 'attempts' => 0], [
+            'status'     => $left['status'] ?? null,
+            'lock_owner' => $left['lock_owner'] ?? null,
+            'attempts'   => (int) ($left['attempts'] ?? -1),
+        ]);
+    }
+
+    public function testResultIsLeftToTheWorkerThatTookTheDeliveryOverMeanwhile(): void
+    {
+        $event = $this->appendEvent();
+
+        $strategy = new RecordingStrategy(onPublish: function (DomainEvent $published, array $context): void {
+            $this->connection->executeStatement(
+                'UPDATE `fib_outbox_delivery` SET `lock_owner` = :other WHERE `id` = :id',
+                ['other' => 'other-worker:1', 'id' => $context['deliveryId']],
+            );
+        });
+
+        $result = $this->createDispatcher($strategy)->dispatchBatch();
+
+        self::assertSame(
+            ['claimed' => 1, 'published' => 0, 'retried' => 0, 'dead' => 0, 'errors' => 0, 'expired' => 0, 'skipped' => 1],
+            $result,
+        );
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_PROCESSING, $delivery['status']);
+        self::assertSame('other-worker:1', $delivery['lock_owner']);
     }
 
     public function testDeliveryForAnUnregisteredTypeIsRetriedNotLost(): void

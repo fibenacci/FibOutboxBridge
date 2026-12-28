@@ -60,6 +60,7 @@ class OutboxDispatcher
             'dead'      => count($expired['dead']),
             'errors'    => 0,
             'expired'   => $expired['released'],
+            'skipped'   => 0,
         ];
 
         foreach ($rows as $row) {
@@ -70,6 +71,15 @@ class OutboxDispatcher
                 continue;
             }
 
+            // The batch is delivered one by one, so the lock taken at claim time may have run out by now.
+            $lockOwner = (string) $row['delivery_lock_owner'];
+
+            if (!$this->repository->renewLock($deliveryId, $lockOwner, $this->settings->getLockSeconds())) {
+                ++$result['skipped'];
+
+                continue;
+            }
+
             $target = $this->buildTargetFromRow($row);
             $event  = DomainEvent::fromOutboxRow($row);
 
@@ -77,8 +87,6 @@ class OutboxDispatcher
                 $this->targetPublisher->publish($event, $target, [
                     'deliveryId' => $deliveryId,
                 ]);
-                $this->repository->markDeliveryPublished($deliveryId, $eventId);
-                ++$result['published'];
             } catch (\Throwable $exception) {
                 ++$result['errors'];
                 $attempts     = ((int) ($row['delivery_attempts'] ?? 0)) + 1;
@@ -86,18 +94,37 @@ class OutboxDispatcher
                 $isPermanent  = $exception instanceof PermanentDeliveryException;
 
                 if ($isPermanent || $attempts >= $this->settings->getMaxAttempts()) {
-                    $this->repository->markDeliveryDead($deliveryId, $eventId, $attempts, $errorMessage);
-                    ++$result['dead'];
-                    $this->dispatchDeadDeliveryEvent($event, $target, $deliveryId, $attempts, $errorMessage);
-                } else {
-                    $this->repository->rescheduleDelivery(
+                    $stored = $this->repository->markDeliveryDead(
                         $deliveryId,
                         $eventId,
+                        $lockOwner,
                         $attempts,
-                        (new \DateTimeImmutable())->modify(sprintf('+%d seconds', $this->getBackoffSeconds($attempts))),
-                        $errorMessage
+                        $errorMessage,
                     );
-                    ++$result['retried'];
+
+                    if ($stored) {
+                        ++$result['dead'];
+                        $this->dispatchDeadDeliveryEvent($event, $target, $deliveryId, $attempts, $errorMessage);
+                    } else {
+                        $this->skipLostDelivery($result, $deliveryId, $eventId);
+                    }
+                } else {
+                    $backoff     = sprintf('+%d seconds', $this->getBackoffSeconds($attempts));
+                    $availableAt = (new \DateTimeImmutable())->modify($backoff);
+                    $stored      = $this->repository->rescheduleDelivery(
+                        $deliveryId,
+                        $eventId,
+                        $lockOwner,
+                        $attempts,
+                        $availableAt,
+                        $errorMessage,
+                    );
+
+                    if ($stored) {
+                        ++$result['retried'];
+                    } else {
+                        $this->skipLostDelivery($result, $deliveryId, $eventId);
+                    }
                 }
 
                 $this->logger->error('Outbox delivery publish failed.', [
@@ -108,10 +135,33 @@ class OutboxDispatcher
                     'attempts'   => $attempts,
                     'error'      => $exception,
                 ]);
+
+                continue;
+            }
+
+            if ($this->repository->markDeliveryPublished($deliveryId, $eventId, $lockOwner)) {
+                ++$result['published'];
+            } else {
+                $this->skipLostDelivery($result, $deliveryId, $eventId);
             }
         }
 
         return $result;
+    }
+
+    /**
+     * The lock went to another worker while this one was delivering; that worker stores the result.
+     *
+     * @param array<string, int> $result
+     */
+    private function skipLostDelivery(array &$result, string $deliveryId, string $eventId): void
+    {
+        ++$result['skipped'];
+
+        $this->logger->warning('Outbox delivery lost its lock before the result was stored.', [
+            'deliveryId' => $deliveryId,
+            'eventId'    => $eventId,
+        ]);
     }
 
     private function getBackoffSeconds(int $attempts): int

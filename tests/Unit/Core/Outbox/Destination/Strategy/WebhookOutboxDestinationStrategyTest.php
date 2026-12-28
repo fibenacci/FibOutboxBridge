@@ -46,6 +46,7 @@ final class WebhookOutboxDestinationStrategyTest extends TestCase
         self::assertSame('destination-1', $request->getHeaderLine('X-Outbox-Destination-Id'));
         self::assertSame('erp', $request->getHeaderLine('X-Outbox-Destination-Key'));
         self::assertSame('delivery-1', $request->getHeaderLine('X-Outbox-Delivery-Id'));
+        self::assertSame('delivery-1', $request->getHeaderLine('Idempotency-Key'));
         self::assertSame('k', $request->getHeaderLine('X-Api-Key'));
         self::assertSame($event->toArray(), json_decode((string) $request->getBody(), true));
     }
@@ -59,6 +60,7 @@ final class WebhookOutboxDestinationStrategyTest extends TestCase
         );
 
         self::assertFalse($this->history[0]['request']->hasHeader('X-Outbox-Delivery-Id'));
+        self::assertFalse($this->history[0]['request']->hasHeader('Idempotency-Key'));
     }
 
     #[DataProvider('permanentStatusCodes')]
