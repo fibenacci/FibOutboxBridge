@@ -67,8 +67,70 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         self::assertTrue($this->repository->appendWithDestinations($event, [['id' => md5('erp'), 'key' => 'erp', 'type' => 'recording', 'config' => []]]));
     }
 
+    public function testRouteBasedAppendStoresNothingForAnEventNoRouteMatches(): void
+    {
+        $this->addRoute('checkout.order.*');
+
+        $stored = $this->repository->appendMany([
+            DomainEvent::create('product.stock.changed', 'product', 'p-1', []),
+            DomainEvent::create('checkout.order.placed', 'order', 'o-1', []),
+        ]);
+
+        self::assertSame(1, $stored);
+        self::assertSame(['checkout.order.placed'], $this->connection->fetchFirstColumn('SELECT `event_name` FROM `fib_outbox_event`'));
+        self::assertSame(0, $this->repository->getStatusCounts()[OutboxRepository::STATUS_PUBLISHED]);
+    }
+
+    public function testAppendReportsWhetherARouteTookTheEvent(): void
+    {
+        $this->addRoute('checkout.order.*');
+
+        self::assertFalse($this->repository->append(DomainEvent::create('product.stock.changed', 'product', 'p-1', [])));
+        self::assertTrue($this->repository->append(DomainEvent::create('checkout.order.placed', 'order', 'o-1', [])));
+    }
+
+    public function testAnUnroutedEventDoesNotUseUpItsDedupeKey(): void
+    {
+        self::assertFalse($this->repository->append(DomainEvent::create('checkout.order.paid', 'order', 'o-1', [], dedupeKey: 'paid:o-1')));
+
+        $this->addRoute('checkout.order.*');
+
+        self::assertTrue($this->repository->append(DomainEvent::create('checkout.order.paid', 'order', 'o-1', [], dedupeKey: 'paid:o-1')));
+    }
+
+    public function testEventIsDeadOnceADeliveryIsDeadAndNoneIsStillDue(): void
+    {
+        $event   = $this->appendEvent(['erp', 'crm']);
+        $claimed = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $rows    = array_column($claimed, 'delivery_id', 'target_key');
+        $owner   = (string) $claimed[0]['delivery_lock_owner'];
+
+        $this->repository->markDeliveryPublished((string) $rows['erp'], $event->getId(), $owner);
+        $this->repository->markDeliveryDead((string) $rows['crm'], $event->getId(), $owner, 3, 'HTTP 400');
+
+        self::assertSame(OutboxRepository::STATUS_DEAD, $this->fetchEvent($event->getId())['status']);
+        self::assertSame(1, $this->repository->getStatusCounts()[OutboxRepository::STATUS_DEAD]);
+    }
+
+    public function testLagOfTheOldestPendingEventIgnoresTheDatabaseTimeZone(): void
+    {
+        $this->appendEvent();
+        $this->connection->executeStatement("SET time_zone = '+05:00'");
+
+        try {
+            $lag = $this->repository->getOldestPendingLagSeconds();
+        } finally {
+            $this->connection->executeStatement("SET time_zone = '+00:00'");
+        }
+
+        self::assertNotNull($lag);
+        self::assertLessThan(60, $lag);
+    }
+
     public function testRouteBasedAppendSkipsAnEventWithAKnownDedupeKey(): void
     {
+        $this->addRoute('product.stock.*');
+
         $stored = $this->repository->appendMany([
             DomainEvent::create('product.stock.changed', 'product', 'p-1', [], dedupeKey: 'stock:p-1:42'),
             DomainEvent::create('product.stock.changed', 'product', 'p-1', [], dedupeKey: 'stock:p-1:42'),
