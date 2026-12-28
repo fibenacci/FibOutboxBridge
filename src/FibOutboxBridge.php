@@ -20,7 +20,8 @@ class FibOutboxBridge extends Plugin
 
         // league/flysystem-sftp-v3 is optional; without it the sftp destination type does not exist.
         if (class_exists(SftpAdapter::class)) {
-            (new XmlFileLoader($container, new FileLocator(__DIR__ . '/Resources/config')))->load('destination_sftp.xml');
+            $loader = new XmlFileLoader($container, new FileLocator(__DIR__ . '/Resources/config'));
+            $loader->load('destination_sftp.xml');
         }
     }
 

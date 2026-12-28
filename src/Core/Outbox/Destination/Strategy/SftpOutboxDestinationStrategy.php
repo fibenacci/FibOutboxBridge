@@ -110,7 +110,9 @@ class SftpOutboxDestinationStrategy implements OutboxDestinationStrategyInterfac
         $privateKey = $config['privateKey'];
 
         if (empty($password) && empty($privateKey)) {
-            throw new \RuntimeException('SFTP destination requires either "password/passwordRef" or "privateKey/privateKeyRef" config.');
+            $message = 'SFTP destination requires either "password/passwordRef" or "privateKey/privateKeyRef" config.';
+
+            throw new \RuntimeException($message);
         }
     }
 

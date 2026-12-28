@@ -41,7 +41,8 @@ class Migration1769023000CreateOutboxDestinationAndDeliveryReference extends Mig
 
         if ($targetTableExists) {
             $connection->executeStatement(<<<SQL
-                    INSERT IGNORE INTO `fib_outbox_destination` (`id`, `name`, `technical_name`, `type`, `is_active`, `config`, `created_at`, `updated_at`)
+                    INSERT IGNORE INTO `fib_outbox_destination`
+                        (`id`, `name`, `technical_name`, `type`, `is_active`, `config`, `created_at`, `updated_at`)
                     SELECT `id`, `name`, `technical_name`, `type`, `is_active`, `config`, `created_at`, `updated_at`
                     FROM `fib_outbox_target`
                 SQL);

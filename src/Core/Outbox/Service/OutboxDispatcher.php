@@ -83,8 +83,9 @@ class OutboxDispatcher
                 ++$result['errors'];
                 $attempts     = ((int) ($row['delivery_attempts'] ?? 0)) + 1;
                 $errorMessage = $exception->getMessage();
+                $isPermanent  = $exception instanceof PermanentDeliveryException;
 
-                if ($exception instanceof PermanentDeliveryException || $attempts >= $this->settings->getMaxAttempts()) {
+                if ($isPermanent || $attempts >= $this->settings->getMaxAttempts()) {
                     $this->repository->markDeliveryDead($deliveryId, $eventId, $attempts, $errorMessage);
                     ++$result['dead'];
                     $this->dispatchDeadDeliveryEvent($event, $target, $deliveryId, $attempts, $errorMessage);

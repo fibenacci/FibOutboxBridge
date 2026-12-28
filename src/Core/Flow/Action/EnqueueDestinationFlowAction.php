@@ -40,7 +40,9 @@ class EnqueueDestinationFlowAction extends FlowAction
 
         $config = $flow->getConfig();
 
-        $this->logger->warning('Flow action could not enqueue outbox delivery because destination configuration is invalid.', [
+        $message = 'Flow action could not enqueue outbox delivery because destination configuration is invalid.';
+
+        $this->logger->warning($message, [
             'actionName'      => self::getName(),
             'flowName'        => $flow->getName(),
             'destinationType' => $config['destinationType'] ?? null,

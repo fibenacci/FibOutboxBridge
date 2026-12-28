@@ -84,6 +84,9 @@ class OutboxSecretConfigMasker
             return false;
         }
 
-        return preg_match('/password|passphrase|secret|token|apikey|api_key|privatekey|private_key|accesskey|access_key/i', $key) === 1;
+        return preg_match(
+            '/password|passphrase|secret|token|apikey|api_key|privatekey|private_key|accesskey|access_key/i',
+            $key,
+        ) === 1;
     }
 }
