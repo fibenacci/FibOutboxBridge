@@ -14,7 +14,7 @@
             variant="ghost"
             @click="runResetStuck"
             :is-loading="actionLoading.resetStuck"
-            :disabled="isAnyActionLoading()"
+            :disabled="isAnyActionLoading() || !acl.can('fib_outbox.editor')"
         >
             {{ $tc('fib-outbox-bridge.list.actions.resetStuck') }}
         </sw-button>
@@ -22,7 +22,7 @@
             variant="ghost"
             @click="runRequeueDead"
             :is-loading="actionLoading.requeueDead"
-            :disabled="isAnyActionLoading()"
+            :disabled="isAnyActionLoading() || !acl.can('fib_outbox.editor')"
         >
             {{ $tc('fib-outbox-bridge.list.actions.requeueDead') }}
         </sw-button>
@@ -30,7 +30,7 @@
             variant="primary"
             @click="runDispatchBatch"
             :is-loading="actionLoading.dispatch"
-            :disabled="isAnyActionLoading()"
+            :disabled="isAnyActionLoading() || !acl.can('fib_outbox.editor')"
         >
             {{ $tc('fib-outbox-bridge.list.actions.dispatchBatch') }}
         </sw-button>

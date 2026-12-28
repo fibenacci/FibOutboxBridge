@@ -1,5 +1,6 @@
 const { Locale } = Shopware;
 
+import './acl';
 import './service/fib-outbox-action.api.service';
 import './module/fib-outbox-bridge';
 import './flow/register-flow-actions';

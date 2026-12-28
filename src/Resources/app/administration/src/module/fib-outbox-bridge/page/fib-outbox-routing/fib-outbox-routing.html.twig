@@ -7,7 +7,7 @@
         <sw-button variant="ghost" @click="loadAll" :is-loading="isLoading">
             {{ $tc('fib-outbox-bridge.routing.actions.refresh') }}
         </sw-button>
-        <sw-button variant="primary" @click="openCreateTargetModal">
+        <sw-button variant="primary" :disabled="!acl.can('fib_outbox.editor')" @click="openCreateTargetModal">
             {{ $tc('fib-outbox-bridge.routing.actions.addTarget') }}
         </sw-button>
     </template>
@@ -29,10 +29,10 @@
                     </template>
 
                     <template #actions="{ item }">
-                        <sw-context-menu-item @click="openEditTargetModal(item)">
+                        <sw-context-menu-item :disabled="!acl.can('fib_outbox.editor')" @click="openEditTargetModal(item)">
                             {{ $tc('fib-outbox-bridge.routing.actions.edit') }}
                         </sw-context-menu-item>
-                        <sw-context-menu-item variant="danger" @click="deleteTarget(item)">
+                        <sw-context-menu-item variant="danger" :disabled="!acl.can('fib_outbox.editor')" @click="deleteTarget(item)">
                             {{ $tc('fib-outbox-bridge.routing.actions.delete') }}
                         </sw-context-menu-item>
                     </template>

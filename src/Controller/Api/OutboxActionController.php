@@ -25,7 +25,7 @@ class OutboxActionController extends AbstractController
     #[Route(
         path: '/api/_action/fib-outbox/dispatch',
         name: 'api.action.fib_outbox.dispatch',
-        defaults: ['_acl' => ['order.editor']],
+        defaults: ['_acl' => ['fib_outbox.editor']],
         methods: ['POST']
     )]
     public function dispatch(RequestDataBag $dataBag): JsonResponse
@@ -43,7 +43,7 @@ class OutboxActionController extends AbstractController
     #[Route(
         path: '/api/_action/fib-outbox/reset-stuck',
         name: 'api.action.fib_outbox.reset_stuck',
-        defaults: ['_acl' => ['order.editor']],
+        defaults: ['_acl' => ['fib_outbox.editor']],
         methods: ['POST']
     )]
     public function resetStuck(): JsonResponse
@@ -58,7 +58,7 @@ class OutboxActionController extends AbstractController
     #[Route(
         path: '/api/_action/fib-outbox/requeue-dead',
         name: 'api.action.fib_outbox.requeue_dead',
-        defaults: ['_acl' => ['order.editor']],
+        defaults: ['_acl' => ['fib_outbox.editor']],
         methods: ['POST']
     )]
     public function requeueDead(RequestDataBag $dataBag): JsonResponse
@@ -76,7 +76,7 @@ class OutboxActionController extends AbstractController
     #[Route(
         path: '/api/_action/fib-outbox/destination-types',
         name: 'api.action.fib_outbox.destination_types',
-        defaults: ['_acl' => ['fib_outbox_destination:read']],
+        defaults: ['_acl' => ['fib_outbox.viewer']],
         methods: ['GET']
     )]
     public function destinationTypes(): JsonResponse
