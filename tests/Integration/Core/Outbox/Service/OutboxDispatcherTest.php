@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fib\OutboxBridge\Tests\Integration\Core\Outbox\Service;
+
+use Fib\OutboxBridge\Core\Outbox\Config\OutboxSettings;
+use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyRegistry;
+use Fib\OutboxBridge\Core\Outbox\Flow\OutboxDeliveryResultEvent;
+use Fib\OutboxBridge\Core\Outbox\Publisher\OutboxTargetPublisher;
+use Fib\OutboxBridge\Core\Outbox\Repository\OutboxRepository;
+use Fib\OutboxBridge\Core\Outbox\Security\OutboxCredentialResolverInterface;
+use Fib\OutboxBridge\Core\Outbox\Service\OutboxDispatcher;
+use Fib\OutboxBridge\Tests\Integration\DatabaseTestCase;
+use Fib\OutboxBridge\Tests\Support\RecordingStrategy;
+use PHPUnit\Framework\Attributes\CoversClass;
+use Psr\Log\NullLogger;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+
+#[CoversClass(OutboxDispatcher::class)]
+final class OutboxDispatcherTest extends DatabaseTestCase
+{
+    public function testDueDeliveryIsPublishedThroughItsStrategy(): void
+    {
+        $event    = $this->appendEvent();
+        $strategy = new RecordingStrategy();
+
+        $result = $this->createDispatcher($strategy)->dispatchBatch();
+
+        self::assertSame(['claimed' => 1, 'published' => 1, 'retried' => 0, 'dead' => 0, 'errors' => 0], $result);
+        self::assertCount(1, $strategy->published);
+        self::assertSame($event->getId(), $strategy->published[0]['event']->getId());
+        self::assertSame(['orderId' => 'order-1'], $strategy->published[0]['event']->getPayload());
+        self::assertSame('erp', $strategy->published[0]['context']['key']);
+        self::assertSame(['url' => 'https://example.test'], $strategy->published[0]['config']);
+        self::assertSame(OutboxRepository::STATUS_PUBLISHED, $this->fetchDelivery($event->getId())['status']);
+        self::assertSame(OutboxRepository::STATUS_PUBLISHED, $this->fetchEvent($event->getId())['status']);
+    }
+
+    public function testPublishedDeliveryIsNotSentAgainByTheNextBatch(): void
+    {
+        $this->appendEvent();
+        $strategy   = new RecordingStrategy();
+        $dispatcher = $this->createDispatcher($strategy);
+
+        $dispatcher->dispatchBatch();
+        $second = $dispatcher->dispatchBatch();
+
+        self::assertSame(0, $second['claimed']);
+        self::assertCount(1, $strategy->published);
+    }
+
+    public function testFailedDeliveryIsRescheduledWithBackoff(): void
+    {
+        $event = $this->appendEvent();
+
+        $result = $this->createDispatcher(new RecordingStrategy(failure: new \RuntimeException('HTTP 503')))->dispatchBatch();
+
+        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 1, 'dead' => 0, 'errors' => 1], $result);
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_FAILED, $delivery['status']);
+        self::assertSame(1, (int) $delivery['attempts']);
+        self::assertSame('HTTP 503', $delivery['last_error']);
+        self::assertGreaterThan(self::storageTime('+50 seconds'), $delivery['available_at']);
+        self::assertLessThan(self::storageTime('+70 seconds'), $delivery['available_at']);
+    }
+
+    public function testBackoffDoublesWithEveryAttempt(): void
+    {
+        $event = $this->appendEvent();
+        $this->updateDelivery($event->getId(), ['attempts' => 2]);
+
+        $this->createDispatcher(new RecordingStrategy(failure: new \RuntimeException('HTTP 503')))->dispatchBatch();
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(3, (int) $delivery['attempts']);
+        self::assertGreaterThan(self::storageTime('+230 seconds'), $delivery['available_at']);
+        self::assertLessThan(self::storageTime('+250 seconds'), $delivery['available_at']);
+    }
+
+    public function testDeliveryIsDeadAfterTheLastAttemptAndAnnouncesIt(): void
+    {
+        $event = $this->appendEvent();
+        $this->updateDelivery($event->getId(), ['attempts' => 2]);
+
+        $announced       = [];
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->expects(self::once())->method('dispatch')->willReturnCallback(
+            static function (object $dispatched, ?string $name) use (&$announced): object {
+                $announced = [$dispatched, $name];
+
+                return $dispatched;
+            },
+        );
+
+        $result = $this->createDispatcher(
+            new RecordingStrategy(failure: new \RuntimeException('HTTP 400')),
+            maxAttempts: 3,
+            eventDispatcher: $eventDispatcher,
+        )->dispatchBatch();
+
+        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 1], $result);
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_DEAD, $delivery['status']);
+        self::assertSame(3, (int) $delivery['attempts']);
+        self::assertSame(OutboxRepository::STATUS_DEAD, $this->fetchEvent($event->getId())['status']);
+
+        self::assertInstanceOf(OutboxDeliveryResultEvent::class, $announced[0]);
+        self::assertSame(OutboxDeliveryResultEvent::EVENT_NAME_FAILED, $announced[1]);
+    }
+
+    public function testDeliveryForAnUnregisteredTypeIsRetriedNotLost(): void
+    {
+        $event = $this->appendEvent(type: 'carrier-pigeon');
+
+        $result = $this->createDispatcher(new RecordingStrategy())->dispatchBatch();
+
+        self::assertSame(1, $result['retried']);
+        self::assertStringContainsString('"carrier-pigeon"', (string) $this->fetchDelivery($event->getId())['last_error']);
+    }
+
+    public function testOneFailingDeliveryDoesNotStopTheRestOfTheBatch(): void
+    {
+        $failing = $this->appendEvent(type: 'failing');
+        $working = $this->appendEvent();
+        $good    = new RecordingStrategy();
+
+        $result = $this->createDispatcher($good, new RecordingStrategy('failing', new \RuntimeException('down')))->dispatchBatch();
+
+        self::assertSame(2, $result['claimed']);
+        self::assertSame(1, $result['published']);
+        self::assertSame(1, $result['retried']);
+        self::assertSame(OutboxRepository::STATUS_FAILED, $this->fetchDelivery($failing->getId())['status']);
+        self::assertSame(OutboxRepository::STATUS_PUBLISHED, $this->fetchDelivery($working->getId())['status']);
+    }
+
+    private function createDispatcher(
+        RecordingStrategy $strategy,
+        ?RecordingStrategy $secondStrategy = null,
+        int $maxAttempts = 5,
+        ?EventDispatcherInterface $eventDispatcher = null,
+    ): OutboxDispatcher {
+        $settings = $this->createStub(OutboxSettings::class);
+        $settings->method('getDispatchBatchSize')->willReturn(50);
+        $settings->method('getLockSeconds')->willReturn(60);
+        $settings->method('getMaxAttempts')->willReturn($maxAttempts);
+
+        $resolver = $this->createStub(OutboxCredentialResolverInterface::class);
+        $resolver->method('resolveConfig')->willReturnArgument(0);
+
+        $strategies = $secondStrategy === null ? [$strategy] : [$strategy, $secondStrategy];
+
+        return new OutboxDispatcher(
+            $this->repository,
+            new OutboxTargetPublisher(new OutboxDestinationStrategyRegistry($strategies), $resolver),
+            $settings,
+            $eventDispatcher ?? $this->createStub(EventDispatcherInterface::class),
+            new NullLogger(),
+        );
+    }
+}
