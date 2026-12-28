@@ -13,3 +13,16 @@ export async function load(url, context, nextLoad) {
 
     return nextLoad(url, context);
 }
+
+/** The administration's bundler resolves `./file` to `./file.js`; Node does not. */
+export async function resolve(specifier, context, nextResolve) {
+    try {
+        return await nextResolve(specifier, context);
+    } catch (error) {
+        if (error.code !== 'ERR_MODULE_NOT_FOUND' || !specifier.startsWith('.')) {
+            throw error;
+        }
+
+        return nextResolve(`${specifier}.js`, context);
+    }
+}

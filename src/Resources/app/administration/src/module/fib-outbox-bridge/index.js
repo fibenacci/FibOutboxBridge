@@ -1,4 +1,5 @@
 import './page/fib-outbox-event-list';
+import './page/fib-outbox-event-detail';
 import './page/fib-outbox-routing';
 
 const { Module } = Shopware;
@@ -19,6 +20,12 @@ Module.register('fib-outbox-bridge', {
             component: 'fib-outbox-event-list',
             path: 'list',
             meta: { privilege: 'fib_outbox.viewer' },
+        },
+        detail: {
+            component: 'fib-outbox-event-detail',
+            path: 'detail/:id',
+            props: { default: (route) => ({ eventId: route.params.id }) },
+            meta: { privilege: 'fib_outbox.viewer', parentPath: 'fib.outbox.bridge.list' },
         },
         routing: {
             component: 'fib-outbox-routing',

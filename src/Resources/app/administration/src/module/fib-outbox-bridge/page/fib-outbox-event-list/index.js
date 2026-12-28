@@ -1,18 +1,9 @@
 import template from './fib-outbox-event-list.html.twig';
 import './fib-outbox-event-list.scss';
+import { STATUSES, formatDateTime, isDue, statusVariant } from '../fib-outbox-status';
 
 const { Component, Context, Data, Mixin } = Shopware;
 const { Criteria } = Data;
-
-const STATUSES = ['pending', 'processing', 'failed', 'dead', 'published'];
-
-const STATUS_VARIANTS = {
-    pending: 'info',
-    processing: 'warning',
-    failed: 'warning',
-    dead: 'danger',
-    published: 'success',
-};
 
 Component.register('fib-outbox-event-list', {
     template,
@@ -119,7 +110,7 @@ Component.register('fib-outbox-event-list', {
 
             return [
                 column('status', { width: '170px' }),
-                column('eventName', { primary: true }),
+                column('eventName', { primary: true, routerLink: 'fib.outbox.bridge.detail' }),
                 column('aggregateId', { sortable: false }),
                 column('attempts', { align: 'right', width: '110px' }),
                 column('occurredAt', { width: '170px' }),
@@ -315,26 +306,16 @@ Component.register('fib-outbox-event-list', {
             this.$router.push({ name: 'fib.outbox.bridge.routing' });
         },
 
-        formatDate(value) {
-            return value ? Shopware.Utils.format.date(value, {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-            }) : '—';
-        },
+        formatDate: formatDateTime,
 
         statusLabel(status) {
             return this.$tc(`fib-outbox-bridge.list.status.${status}`);
         },
 
-        statusVariant(status) {
-            return STATUS_VARIANTS[status] ?? 'neutral';
-        },
+        statusVariant,
 
         isWaiting(item) {
-            return item.status === 'pending' || item.status === 'failed';
+            return isDue(item.status);
         },
 
         shortText(value, max) {

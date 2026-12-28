@@ -31,6 +31,18 @@ class FibOutboxActionApiService extends ApiService {
         }).then((response) => ApiService.handleResponse(response));
     }
 
+    getEventDeliveries(eventId) {
+        return this.httpClient.get(`/_action/${this.apiEndpoint}/event/${eventId}/deliveries`, {
+            headers: this.getBasicHeaders(),
+        }).then((response) => ApiService.handleResponse(response));
+    }
+
+    requeueDelivery(deliveryId) {
+        return this.httpClient.post(`/_action/${this.apiEndpoint}/delivery/${deliveryId}/requeue`, {}, {
+            headers: this.getBasicHeaders(),
+        });
+    }
+
     getDestinationTypes() {
         return this.httpClient.get(`/_action/${this.apiEndpoint}/destination-types`, {
             headers: this.getBasicHeaders(),

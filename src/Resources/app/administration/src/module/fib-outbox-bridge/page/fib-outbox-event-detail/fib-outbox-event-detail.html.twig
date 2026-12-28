@@ -1,0 +1,128 @@
+<sw-page class="fib-outbox-event-detail">
+    <template #smart-bar-header>
+        <h2>{{ event ? event.eventName : $tc('fib-outbox-bridge.detail.title') }}</h2>
+    </template>
+
+    <template #content>
+        <sw-card-view>
+            <sw-card
+                position-identifier="fib-outbox-event-detail-event"
+                :title="$tc('fib-outbox-bridge.detail.eventCard')"
+                :is-loading="isLoading"
+            >
+                <dl
+                    v-if="event"
+                    class="fib-outbox-facts"
+                >
+                    <div class="fib-outbox-facts__item">
+                        <dt>{{ $tc('fib-outbox-bridge.list.columns.status') }}</dt>
+                        <dd>
+                            <sw-label
+                                appearance="pill"
+                                :variant="statusVariant(event.status)"
+                            >
+                                {{ statusLabel(event.status) }}
+                            </sw-label>
+                        </dd>
+                    </div>
+                    <div class="fib-outbox-facts__item">
+                        <dt>{{ $tc('fib-outbox-bridge.list.columns.aggregateId') }}</dt>
+                        <dd>{{ subject || '—' }}</dd>
+                    </div>
+                    <div class="fib-outbox-facts__item">
+                        <dt>{{ $tc('fib-outbox-bridge.list.columns.occurredAt') }}</dt>
+                        <dd>{{ formatDate(event.occurredAt) }}</dd>
+                    </div>
+                    <div class="fib-outbox-facts__item">
+                        <dt>{{ $tc('fib-outbox-bridge.detail.eventId') }}</dt>
+                        <dd class="fib-outbox-facts__code">{{ event.id }}</dd>
+                    </div>
+                    <div
+                        v-if="event.dedupeKey"
+                        class="fib-outbox-facts__item"
+                    >
+                        <dt>{{ $tc('fib-outbox-bridge.detail.dedupeKey') }}</dt>
+                        <dd class="fib-outbox-facts__code">{{ event.dedupeKey }}</dd>
+                    </div>
+                </dl>
+            </sw-card>
+
+            <sw-card
+                class="fib-outbox-event-detail__deliveries"
+                position-identifier="fib-outbox-event-detail-deliveries"
+                :title="$tc('fib-outbox-bridge.detail.deliveriesCard')"
+                :subtitle="$tc('fib-outbox-bridge.detail.deliveriesHint')"
+                :is-loading="isLoading"
+            >
+                <sw-data-grid
+                    :data-source="deliveries"
+                    :columns="columns"
+                    :plain-appearance="true"
+                    :show-selection="false"
+                    :show-actions="false"
+                    :allow-inline-edit="false"
+                >
+                    <template #column-destination="{ item }">
+                        {{ destinationLabel(item) }}
+                    </template>
+
+                    <template #column-status="{ item }">
+                        <sw-label
+                            appearance="pill"
+                            :variant="statusVariant(item.status)"
+                        >
+                            {{ statusLabel(item.status) }}
+                        </sw-label>
+                    </template>
+
+                    <template #column-nextAttempt="{ item }">
+                        {{ nextAttempt(item) }}
+                    </template>
+
+                    <template #column-answer="{ item }">
+                        {{ answer(item) }}
+                    </template>
+
+                    <template #column-action="{ item }">
+                        <sw-button
+                            v-if="canRequeue(item)"
+                            v-tooltip="{ message: $tc('fib-outbox-bridge.detail.requeueHelp') }"
+                            class="fib-outbox-event-detail__requeue"
+                            size="small"
+                            :disabled="!canEdit"
+                            :is-loading="requeueingId === item.id"
+                            @click="requeue(item)"
+                        >
+                            {{ $tc('fib-outbox-bridge.detail.requeue') }}
+                        </sw-button>
+                    </template>
+                </sw-data-grid>
+            </sw-card>
+
+            <sw-card
+                v-if="failures.length > 0"
+                position-identifier="fib-outbox-event-detail-failures"
+                :title="$tc('fib-outbox-bridge.detail.failuresCard')"
+            >
+                <sw-alert
+                    v-for="delivery in failures"
+                    :key="delivery.id"
+                    class="fib-outbox-event-detail__failure"
+                    :variant="delivery.status === 'dead' ? 'error' : 'warning'"
+                    :title="destinationLabel(delivery)"
+                >
+                    {{ delivery.lastError }}
+                </sw-alert>
+            </sw-card>
+
+            <sw-card
+                v-if="event"
+                position-identifier="fib-outbox-event-detail-payload"
+                :title="$tc('fib-outbox-bridge.detail.payloadCard')"
+                :subtitle="$tc('fib-outbox-bridge.detail.payloadHint')"
+            >
+                <pre class="fib-outbox-event-detail__payload">{{ payload }}</pre>
+            </sw-card>
+        </sw-card-view>
+    </template>
+</sw-page>

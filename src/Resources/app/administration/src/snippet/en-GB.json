@@ -87,6 +87,33 @@
         "requeueDeadError": "The failed deliveries could not be queued again."
       }
     },
+    "detail": {
+      "title": "Event",
+      "eventCard": "Event",
+      "eventId": "Event ID",
+      "dedupeKey": "Dedupe key",
+      "deliveriesCard": "Deliveries",
+      "deliveriesHint": "One row per destination this event goes to.",
+      "failuresCard": "Errors",
+      "payloadCard": "Payload",
+      "payloadHint": "The data sent to each destination.",
+      "requeue": "Send again",
+      "requeueHelp": "Puts this delivery back in the queue with a fresh set of attempts. Fix the cause first.",
+      "columns": {
+        "destination": "Destination",
+        "status": "Status",
+        "attempts": "Attempts",
+        "nextAttempt": "Next attempt",
+        "answer": "Answer",
+        "action": ""
+      },
+      "notifications": {
+        "loadError": "The event could not be loaded.",
+        "requeueSuccess": "The delivery to {destination} is queued again.",
+        "requeueConflict": "Only a delivery that failed for good can be sent again.",
+        "requeueError": "The delivery could not be queued again."
+      }
+    },
     "routing": {
       "title": "Outbox routing",
       "common": {

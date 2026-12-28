@@ -87,6 +87,33 @@
         "requeueDeadError": "Die gescheiterten Zustellungen konnten nicht erneut eingereiht werden."
       }
     },
+    "detail": {
+      "title": "Event",
+      "eventCard": "Event",
+      "eventId": "Event-ID",
+      "dedupeKey": "Dedupe-Schlüssel",
+      "deliveriesCard": "Zustellungen",
+      "deliveriesHint": "Eine Zeile je Ziel, an das dieses Event geht.",
+      "failuresCard": "Fehler",
+      "payloadCard": "Nutzdaten",
+      "payloadHint": "Die Daten, die an jedes Ziel gesendet werden.",
+      "requeue": "Erneut senden",
+      "requeueHelp": "Reiht diese Zustellung mit neuen Versuchen wieder ein. Behebe vorher die Ursache.",
+      "columns": {
+        "destination": "Ziel",
+        "status": "Status",
+        "attempts": "Versuche",
+        "nextAttempt": "Nächster Versuch",
+        "answer": "Antwort",
+        "action": ""
+      },
+      "notifications": {
+        "loadError": "Das Event konnte nicht geladen werden.",
+        "requeueSuccess": "Die Zustellung an {destination} ist wieder eingereiht.",
+        "requeueConflict": "Nur eine endgültig gescheiterte Zustellung kann erneut gesendet werden.",
+        "requeueError": "Die Zustellung konnte nicht erneut eingereiht werden."
+      }
+    },
     "routing": {
       "title": "Outbox Routing",
       "common": {

@@ -1,0 +1,56 @@
+@import "~scss/variables";
+
+.fib-outbox-event-detail {
+    .fib-outbox-facts {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px 24px;
+        margin: 0;
+    }
+
+    .fib-outbox-facts__item dt {
+        margin-bottom: 4px;
+        color: $color-darkgray-200;
+        font-size: $font-size-xxs;
+        font-weight: $font-weight-semi-bold;
+    }
+
+    .fib-outbox-facts__item dd {
+        margin: 0;
+        color: $color-darkgray-200;
+        font-size: $font-size-xs;
+        overflow-wrap: anywhere;
+    }
+
+    .fib-outbox-facts__code,
+    .fib-outbox-event-detail__payload {
+        font-family: SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .fib-outbox-event-detail__deliveries .sw-card__content {
+        padding: 0;
+    }
+
+    .fib-outbox-event-detail__failure:last-child {
+        margin-bottom: 0;
+    }
+
+    .fib-outbox-event-detail__payload {
+        max-height: 320px;
+        margin: 0;
+        padding: 16px;
+        overflow: auto;
+        border: 1px solid $color-gray-300;
+        border-radius: $border-radius-default;
+        background: $color-gray-50;
+        color: $color-darkgray-200;
+        font-size: $font-size-xxs;
+        white-space: pre-wrap;
+    }
+
+    @media screen and (max-width: 1100px) {
+        .fib-outbox-facts {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+}
