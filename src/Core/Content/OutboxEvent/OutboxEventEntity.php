@@ -17,6 +17,8 @@ class OutboxEventEntity extends Entity
 
     protected string $aggregateId;
 
+    protected ?string $dedupeKey = null;
+
     /**
      * @var array<string, mixed>
      */
@@ -71,6 +73,16 @@ class OutboxEventEntity extends Entity
     public function setAggregateId(string $aggregateId): void
     {
         $this->aggregateId = $aggregateId;
+    }
+
+    public function getDedupeKey(): ?string
+    {
+        return $this->dedupeKey;
+    }
+
+    public function setDedupeKey(?string $dedupeKey): void
+    {
+        $this->dedupeKey = $dedupeKey;
     }
 
     /**

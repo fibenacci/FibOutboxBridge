@@ -6,6 +6,7 @@ namespace Fib\OutboxBridge\Core\Outbox\Repository;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Routing\OutboxRouteResolver;
 use Shopware\Core\Defaults;
@@ -38,74 +39,49 @@ class OutboxRepository
     }
 
     /**
+     * Stores the event with one delivery per destination, or nothing at all.
+     *
      * @param list<array{id: string, key: string, type: string, config: array<string, mixed>}> $destinations
+     *
+     * @return bool false when nothing was stored: no destinations, or an event with the same dedupe key exists
      */
-    public function appendWithDestinations(DomainEvent $event, array $destinations): void
+    public function appendWithDestinations(DomainEvent $event, array $destinations): bool
     {
         if ($destinations === []) {
-            return;
+            return false;
         }
 
         $now = new \DateTimeImmutable();
 
-        $this->connection->insert(self::TABLE, [
-            'id'             => $event->getId(),
-            'event_name'     => $event->getEventName(),
-            'aggregate_type' => $event->getAggregateType(),
-            'aggregate_id'   => $event->getAggregateId(),
-            'payload'        => json_encode($event->getPayload(), \JSON_THROW_ON_ERROR),
-            'meta'           => $event->getMeta() === null ? null : json_encode($event->getMeta(), \JSON_THROW_ON_ERROR),
-            'occurred_at'    => $event->getOccurredAt()->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-            'available_at'   => $event->getOccurredAt()->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-            'published_at'   => null,
-            'status'         => self::STATUS_PENDING,
-            'attempts'       => 0,
-            'locked_until'   => null,
-            'lock_owner'     => null,
-            'last_error'     => null,
-            'created_at'     => $now->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-            'updated_at'     => $now->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-        ]);
-
-        $this->insertDeliveries($event->getId(), $destinations, $now);
-        $this->syncEventStatus($event->getId());
+        return $this->storeUnlessDuplicate($event, function () use ($event, $destinations, $now): void {
+            $this->insertEvent($event, $now);
+            $this->insertDeliveries($event->getId(), $destinations, $now);
+            $this->syncEventStatus($event->getId());
+        });
     }
 
     /**
      * @param list<DomainEvent> $events
+     *
+     * @return int the number of events stored; an event whose dedupe key already exists is skipped
      */
     public function appendMany(array $events): int
     {
-        if ($events === []) {
-            return 0;
-        }
-
-        $now = new \DateTimeImmutable();
+        $now    = new \DateTimeImmutable();
+        $stored = 0;
 
         foreach ($events as $event) {
-            $this->connection->insert(self::TABLE, [
-                'id'             => $event->getId(),
-                'event_name'     => $event->getEventName(),
-                'aggregate_type' => $event->getAggregateType(),
-                'aggregate_id'   => $event->getAggregateId(),
-                'payload'        => json_encode($event->getPayload(), \JSON_THROW_ON_ERROR),
-                'meta'           => $event->getMeta() === null ? null : json_encode($event->getMeta(), \JSON_THROW_ON_ERROR),
-                'occurred_at'    => $event->getOccurredAt()->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-                'available_at'   => $event->getOccurredAt()->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-                'published_at'   => null,
-                'status'         => self::STATUS_PENDING,
-                'attempts'       => 0,
-                'locked_until'   => null,
-                'lock_owner'     => null,
-                'last_error'     => null,
-                'created_at'     => $now->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-                'updated_at'     => $now->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-            ]);
+            $isStored = $this->storeUnlessDuplicate($event, function () use ($event, $now): void {
+                $this->insertEvent($event, $now);
+                $this->createDeliveriesForEvent($event, $now);
+            });
 
-            $this->createDeliveriesForEvent($event, $now);
+            if ($isStored) {
+                ++$stored;
+            }
         }
 
-        return count($events);
+        return $stored;
     }
 
     /**
@@ -460,6 +436,65 @@ class OutboxRepository
         }
 
         return $count;
+    }
+
+    /**
+     * Runs the inserts in one transaction. The unique index on `dedupe_key` decides a race between two writers.
+     *
+     * @param \Closure(): void $store
+     */
+    private function storeUnlessDuplicate(DomainEvent $event, \Closure $store): bool
+    {
+        // Checked first so the usual duplicate never fails a statement inside a caller's transaction.
+        if ($event->getDedupeKey() !== null && $this->dedupeKeyExists($event->getDedupeKey())) {
+            return false;
+        }
+
+        try {
+            $this->connection->transactional($store);
+        } catch (UniqueConstraintViolationException $exception) {
+            if ($event->getDedupeKey() === null || !$this->dedupeKeyExists($event->getDedupeKey())) {
+                throw $exception;
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function dedupeKeyExists(string $dedupeKey): bool
+    {
+        return $this->connection->fetchOne(<<<'SQL'
+                SELECT 1
+                FROM `fib_outbox_event`
+                WHERE `dedupe_key` = :dedupeKey
+            SQL, [
+            'dedupeKey' => $dedupeKey,
+        ]) !== false;
+    }
+
+    private function insertEvent(DomainEvent $event, \DateTimeImmutable $now): void
+    {
+        $this->connection->insert(self::TABLE, [
+            'id'             => $event->getId(),
+            'event_name'     => $event->getEventName(),
+            'aggregate_type' => $event->getAggregateType(),
+            'aggregate_id'   => $event->getAggregateId(),
+            'dedupe_key'     => $event->getDedupeKey(),
+            'payload'        => json_encode($event->getPayload(), \JSON_THROW_ON_ERROR),
+            'meta'           => $event->getMeta() === null ? null : json_encode($event->getMeta(), \JSON_THROW_ON_ERROR),
+            'occurred_at'    => $event->getOccurredAt()->format(Defaults::STORAGE_DATE_TIME_FORMAT),
+            'available_at'   => $event->getOccurredAt()->format(Defaults::STORAGE_DATE_TIME_FORMAT),
+            'published_at'   => null,
+            'status'         => self::STATUS_PENDING,
+            'attempts'       => 0,
+            'locked_until'   => null,
+            'lock_owner'     => null,
+            'last_error'     => null,
+            'created_at'     => $now->format(Defaults::STORAGE_DATE_TIME_FORMAT),
+            'updated_at'     => $now->format(Defaults::STORAGE_DATE_TIME_FORMAT),
+        ]);
     }
 
     /**

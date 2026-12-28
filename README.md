@@ -25,6 +25,12 @@ The outbox solves this by decoupling:
 Delivery semantics are **at-least-once**.  
 For “exactly-once behavior,” the consumer needs idempotency (`eventId` dedupe).
 
+## Enqueueing Once
+
+An event may carry a dedupe key (`DomainEvent::create(..., dedupeKey: 'paid-order:' . $orderId)`).
+A second event with the same key stores nothing; `appendWithDestinations()` returns `false` and `appendMany()` skips it.
+Events without a key are never deduplicated. An event and its deliveries are stored in one transaction.
+
 ## Target Architecture
 
 `Flow Action -> Outbox -> Worker -> Destination Strategy -> Status/Retry/Observability`
