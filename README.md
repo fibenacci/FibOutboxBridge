@@ -141,6 +141,10 @@ Areas:
 - Event monitoring (filters, status, lag, actions)
 - Destination management (dynamic types and type-dependent config fields)
 
+## Uninstall
+
+Uninstalling drops the five `fib_outbox_*` tables, unless the uninstall keeps user data (`bin/console plugin:uninstall FibOutboxBridge --keep-user-data`, or the switch in the administration).
+
 ## CLI / Operations
 
 - `fib:outbox:enqueue-test`

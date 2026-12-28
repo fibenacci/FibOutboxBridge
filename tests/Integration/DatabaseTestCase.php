@@ -105,6 +105,14 @@ abstract class DatabaseTestCase extends TestCase
         return (new \DateTimeImmutable())->modify($modifier)->format(Defaults::STORAGE_DATE_TIME_FORMAT);
     }
 
+    /**
+     * Makes the next test run the migrations again, for a test that dropped the tables.
+     */
+    protected static function forgetSchema(): void
+    {
+        self::$sharedConnection = null;
+    }
+
     private static function sharedConnection(): Connection
     {
         if (self::$sharedConnection !== null) {
