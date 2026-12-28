@@ -616,6 +616,20 @@ class OutboxRepository
             return [];
         }
 
+        $eventIds = $this->connection->fetchFirstColumn(<<<SQL
+                SELECT DISTINCT `event_id`
+                FROM `fib_outbox_delivery`
+                WHERE `id` IN (:ids)
+            SQL, [
+            'ids' => $claimedIds,
+        ], [
+            'ids' => ArrayParameterType::STRING,
+        ]);
+
+        foreach ($eventIds as $eventId) {
+            $this->syncEventStatus((string) $eventId);
+        }
+
         return $this->fetchDeliveryRowsByIds($claimedIds);
     }
 

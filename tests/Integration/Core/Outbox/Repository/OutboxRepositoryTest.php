@@ -53,6 +53,16 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         self::assertGreaterThan(self::storageTime('+50 seconds'), $delivery['locked_until']);
     }
 
+    public function testClaimMarksTheEventAsProcessing(): void
+    {
+        $event = $this->appendEvent();
+
+        $rows = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+
+        self::assertSame(OutboxRepository::STATUS_PROCESSING, $this->fetchEvent($event->getId())['status']);
+        self::assertSame(OutboxRepository::STATUS_PROCESSING, $rows[0]['status']);
+    }
+
     public function testClaimedDeliveryIsNotClaimedAgain(): void
     {
         $this->appendEvent();
