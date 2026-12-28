@@ -21,5 +21,13 @@
             <required>true</required>
             <defaultValue>30</defaultValue>
         </input-field>
+        <input-field type="int">
+            <name>retentionDays</name>
+            <label>Keep delivered events (days)</label>
+            <label lang="de-DE">Zugestellte Events aufbewahren (Tage)</label>
+            <helpText>Delivered events older than this are deleted with their deliveries. Events that failed are kept. 0 keeps everything.</helpText>
+            <helpText lang="de-DE">Ältere zugestellte Events werden samt Zustellungen gelöscht. Gescheiterte Events bleiben erhalten. 0 behält alles.</helpText>
+            <defaultValue>90</defaultValue>
+        </input-field>
     </card>
 </config>

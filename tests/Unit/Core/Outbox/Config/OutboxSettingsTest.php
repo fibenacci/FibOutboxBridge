@@ -35,4 +35,27 @@ final class OutboxSettingsTest extends TestCase
 
         yield 'capped' => [5000, 900];
     }
+
+    #[DataProvider('retentionDays')]
+    public function testRetentionIsOffWhenUnsetAndCapped(int $configured, int $expected): void
+    {
+        $config = $this->createStub(SystemConfigService::class);
+        $config->method('getInt')->willReturn($configured);
+
+        self::assertSame($expected, (new OutboxSettings($config))->getRetentionDays());
+    }
+
+    /**
+     * @return iterable<string, array{int, int}>
+     */
+    public static function retentionDays(): iterable
+    {
+        yield 'unset keeps everything' => [0, 0];
+
+        yield 'negative keeps everything' => [-5, 0];
+
+        yield 'configured' => [90, 90];
+
+        yield 'capped at ten years' => [99999, 3650];
+    }
 }
