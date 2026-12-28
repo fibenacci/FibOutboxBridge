@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<container xmlns="http://symfony.com/schema/dic/services"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:schemaLocation="http://symfony.com/schema/dic/services http://symfony.com/schema/dic/services/services-1.0.xsd">
+
+    <!-- Loaded by the plugin class only when league/flysystem-sftp-v3 is installed. -->
+    <services>
+        <defaults autowire="true" autoconfigure="true" public="false"/>
+        <service id="Fib\OutboxBridge\Core\Outbox\Destination\Strategy\SftpOutboxDestinationStrategy">
+            <tag name="fib_outbox.destination_strategy"/>
+        </service>
+    </services>
+</container>

@@ -5,11 +5,25 @@ declare(strict_types=1);
 namespace Fib\OutboxBridge;
 
 use Doctrine\DBAL\Connection;
+use League\Flysystem\PhpseclibV3\SftpAdapter;
 use Shopware\Core\Framework\Plugin;
 use Shopware\Core\Framework\Plugin\Context\UninstallContext;
+use Symfony\Component\Config\FileLocator;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Loader\XmlFileLoader;
 
 class FibOutboxBridge extends Plugin
 {
+    public function build(ContainerBuilder $container): void
+    {
+        parent::build($container);
+
+        // league/flysystem-sftp-v3 is optional; without it the sftp destination type does not exist.
+        if (class_exists(SftpAdapter::class)) {
+            (new XmlFileLoader($container, new FileLocator(__DIR__ . '/Resources/config')))->load('destination_sftp.xml');
+        }
+    }
+
     public function uninstall(UninstallContext $uninstallContext): void
     {
         if ($uninstallContext->keepUserData()) {

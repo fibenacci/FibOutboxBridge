@@ -48,9 +48,6 @@
         <service id="Fib\OutboxBridge\Core\Outbox\Destination\Strategy\FlowOutboxDestinationStrategy">
             <tag name="fib_outbox.destination_strategy"/>
         </service>
-        <service id="Fib\OutboxBridge\Core\Outbox\Destination\Strategy\SftpOutboxDestinationStrategy">
-            <tag name="fib_outbox.destination_strategy"/>
-        </service>
         <service id="Fib\OutboxBridge\Core\Outbox\Destination\Strategy\CentrifugoOutboxDestinationStrategy">
             <argument key="$httpClient" type="service" id="fib_outbox.http_client"/>
             <tag name="fib_outbox.destination_strategy"/>

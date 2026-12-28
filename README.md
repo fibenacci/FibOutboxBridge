@@ -96,7 +96,7 @@ This makes the type and config fields appear automatically in Admin destination 
 
 ## Notes on `sftp` and `centrifugo`
 
-- `sftp` runs via Flysystem (`league/flysystem-sftp-v3`), no direct `ssh2_*` usage in plugin code anymore.
+- `sftp` runs via Flysystem and is optional: the type only exists when `league/flysystem-sftp-v3` is installed (`composer require league/flysystem-sftp-v3`). Without it the type is missing in the administration, and deliveries to an existing sftp destination are retried and end `dead`.
 - `centrifugo` uses the HTTP API (`apiUrl`, `apiKey`, `channel`) via Guzzle.
 
 ## Credential Security (New)
