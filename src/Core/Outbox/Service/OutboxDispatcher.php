@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fib\OutboxBridge\Core\Outbox\Service;
 
 use Fib\OutboxBridge\Core\Outbox\Config\OutboxSettings;
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Flow\OutboxDeliveryResultEvent;
 use Fib\OutboxBridge\Core\Outbox\Publisher\OutboxTargetPublisher;
@@ -83,7 +84,7 @@ class OutboxDispatcher
                 $attempts     = ((int) ($row['delivery_attempts'] ?? 0)) + 1;
                 $errorMessage = $exception->getMessage();
 
-                if ($attempts >= $this->settings->getMaxAttempts()) {
+                if ($exception instanceof PermanentDeliveryException || $attempts >= $this->settings->getMaxAttempts()) {
                     $this->repository->markDeliveryDead($deliveryId, $eventId, $attempts, $errorMessage);
                     ++$result['dead'];
                     $this->dispatchDeadDeliveryEvent($event, $target, $deliveryId, $attempts, $errorMessage);

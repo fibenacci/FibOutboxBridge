@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Tests\Unit\Core\Outbox\Destination\Strategy;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Destination\Strategy\WebhookOutboxDestinationStrategy;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use GuzzleHttp\Client;
@@ -14,6 +15,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(WebhookOutboxDestinationStrategy::class)]
@@ -59,6 +61,61 @@ final class WebhookOutboxDestinationStrategyTest extends TestCase
         self::assertFalse($this->history[0]['request']->hasHeader('X-Outbox-Delivery-Id'));
     }
 
+    #[DataProvider('permanentStatusCodes')]
+    public function testClientErrorIsPermanent(int $status): void
+    {
+        $this->expectException(PermanentDeliveryException::class);
+        $this->expectExceptionMessage(sprintf('HTTP %d', $status));
+
+        $this->createStrategy(new Response($status))->publish($this->createEvent(), self::CONTEXT, ['url' => 'https://erp.example.test/hook']);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function permanentStatusCodes(): iterable
+    {
+        yield 'bad request' => [400];
+
+        yield 'unauthorized' => [401];
+
+        yield 'forbidden' => [403];
+
+        yield 'not found' => [404];
+
+        yield 'unprocessable' => [422];
+    }
+
+    #[DataProvider('retryableStatusCodes')]
+    public function testServerErrorAndThrottlingAreRetryable(int $status): void
+    {
+        try {
+            $this->createStrategy(new Response($status))->publish($this->createEvent(), self::CONTEXT, ['url' => 'https://erp.example.test/hook']);
+            self::fail('The strategy accepted a failed response.');
+        } catch (\RuntimeException $exception) {
+            self::assertNotInstanceOf(PermanentDeliveryException::class, $exception);
+            self::assertStringContainsString(sprintf('HTTP %d', $status), $exception->getMessage());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function retryableStatusCodes(): iterable
+    {
+        yield 'request timeout' => [408];
+
+        yield 'too early' => [425];
+
+        yield 'too many requests' => [429];
+
+        yield 'server error' => [500];
+
+        yield 'unavailable' => [503];
+
+        yield 'redirect' => [302];
+    }
+
     public function testConnectionFailureIsRetryable(): void
     {
         $failure = new ConnectException('Connection refused', new Request('POST', 'https://erp.example.test/hook'));
@@ -67,6 +124,7 @@ final class WebhookOutboxDestinationStrategyTest extends TestCase
             $this->createStrategy($failure)->publish($this->createEvent(), self::CONTEXT, ['url' => 'https://erp.example.test/hook']);
             self::fail('The strategy swallowed a connection failure.');
         } catch (\RuntimeException $exception) {
+            self::assertNotInstanceOf(PermanentDeliveryException::class, $exception);
             self::assertStringContainsString('Connection refused', $exception->getMessage());
         }
     }

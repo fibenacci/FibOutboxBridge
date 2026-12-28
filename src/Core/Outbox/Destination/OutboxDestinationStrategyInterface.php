@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Core\Outbox\Destination;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 
 interface OutboxDestinationStrategyInterface
@@ -32,6 +33,8 @@ interface OutboxDestinationStrategyInterface
     /**
      * @param array{id: string, key: string, deliveryId: string} $context
      * @param array<string, mixed>                               $config
+     *
+     * @throws PermanentDeliveryException when repeating the delivery cannot succeed; any other exception is retried
      */
     public function publish(DomainEvent $event, array $context, array $config): void;
 }

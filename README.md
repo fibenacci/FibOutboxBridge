@@ -77,10 +77,13 @@ Built-in types:
 - `centrifugo`
 - `null`
 
+`webhook` treats HTTP 4xx as permanent (no retry), except 408, 425 and 429.
+
 ### Add a New Destination
 
 1. Implement class: `OutboxDestinationStrategyInterface`
 2. Implement `getType()`, `getLabel()`, `getConfigFields()`, `validateConfig()`, `publish()`
+   - throw `PermanentDeliveryException` from `publish()` when repeating cannot succeed (rejected payload, missing permission); any other exception is retried
 3. Register service in `services.xml` and tag it with `fib_outbox.destination_strategy`
 
 This makes the type and config fields appear automatically in Admin destination management and available in the dispatcher.
@@ -131,6 +134,7 @@ Dispatcher flow:
 4. Success -> `published`
 5. Failure -> `failed` + `available_at` (backoff)
 6. Max attempts reached -> `dead`
+7. `PermanentDeliveryException` from the strategy -> `dead` at once, no retry
 
 Event status is aggregated from delivery statuses.
 
