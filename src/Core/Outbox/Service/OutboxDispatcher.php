@@ -94,7 +94,13 @@ class OutboxDispatcher
                 $isPermanent  = $exception instanceof PermanentDeliveryException;
 
                 if ($isPermanent || $attempts >= $this->settings->getMaxAttempts()) {
-                    $stored = $this->repository->markDeliveryDead($deliveryId, $eventId, $lockOwner, $attempts, $errorMessage);
+                    $stored = $this->repository->markDeliveryDead(
+                        $deliveryId,
+                        $eventId,
+                        $lockOwner,
+                        $attempts,
+                        $errorMessage,
+                    );
 
                     if ($stored) {
                         ++$result['dead'];

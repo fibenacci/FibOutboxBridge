@@ -8,6 +8,7 @@ use Fib\OutboxBridge\Core\Outbox\Destination\Strategy\CentrifugoOutboxDestinatio
 use Fib\OutboxBridge\Core\Outbox\Destination\Strategy\SftpOutboxDestinationStrategy;
 use Fib\OutboxBridge\Core\Outbox\Destination\Strategy\WebhookOutboxDestinationStrategy;
 use Fib\OutboxBridge\FibOutboxBridge;
+use GuzzleHttp\Client;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -49,6 +50,15 @@ final class ContainerBuildTest extends TestCase
 
         self::assertTrue($container->hasDefinition('fib_outbox.http_client'));
         self::assertEquals(new Reference('fib_outbox.http_client'), $container->getDefinition($strategy)->getArgument('$httpClient'));
+    }
+
+    public function testHttpClientGivesUpOnASlowDestination(): void
+    {
+        $client = $this->buildContainer()->get('fib_outbox.http_client');
+
+        self::assertInstanceOf(Client::class, $client);
+        self::assertSame(5, $client->getConfig('connect_timeout'));
+        self::assertSame(10, $client->getConfig('timeout'));
     }
 
     /**

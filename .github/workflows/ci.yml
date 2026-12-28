@@ -28,6 +28,8 @@ jobs:
               run: docker compose run --rm php composer install --no-progress
             - name: php-cs-fixer
               run: docker compose run --rm php vendor/bin/php-cs-fixer fix --config=php-cs-fixer.dist.php --dry-run --diff --allow-risky=yes
+            - name: PHP_CodeSniffer
+              run: docker compose run --rm php vendor/bin/phpcs --standard=phpcs.xml.dist
 
     shopware:
         name: Shopware ${{ matrix.shopware }}

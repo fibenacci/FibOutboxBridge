@@ -275,7 +275,7 @@ class OutboxRepository
             $attempts   = ((int) $candidate['attempts']) + 1;
             $isDead     = $attempts >= $maxAttempts;
 
-            // Conditional on the expired lock, so a delivery another worker released and claimed meanwhile is left alone.
+            // Conditional on the expired lock: a delivery released and claimed again meanwhile is left alone.
             $updated = $this->connection->executeStatement(<<<SQL
                     UPDATE `fib_outbox_delivery`
                     SET
@@ -540,6 +540,8 @@ class OutboxRepository
 
     private function insertEvent(DomainEvent $event, \DateTimeImmutable $now): void
     {
+        $meta = $event->getMeta();
+
         $this->connection->insert(self::TABLE, [
             'id'             => $event->getId(),
             'event_name'     => $event->getEventName(),
@@ -547,7 +549,7 @@ class OutboxRepository
             'aggregate_id'   => $event->getAggregateId(),
             'dedupe_key'     => $event->getDedupeKey(),
             'payload'        => json_encode($event->getPayload(), \JSON_THROW_ON_ERROR),
-            'meta'           => $event->getMeta() === null ? null : json_encode($event->getMeta(), \JSON_THROW_ON_ERROR),
+            'meta'           => $meta === null ? null : json_encode($meta, \JSON_THROW_ON_ERROR),
             'occurred_at'    => $event->getOccurredAt()->format(Defaults::STORAGE_DATE_TIME_FORMAT),
             'available_at'   => $event->getOccurredAt()->format(Defaults::STORAGE_DATE_TIME_FORMAT),
             'published_at'   => null,
