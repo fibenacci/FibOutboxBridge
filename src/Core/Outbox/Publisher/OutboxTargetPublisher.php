@@ -32,7 +32,9 @@ class OutboxTargetPublisher
         $strategy = $this->strategyRegistry->getByType($target['type']);
 
         if ($strategy === null) {
-            throw new \RuntimeException(sprintf('No outbox destination strategy registered for type "%s".', $target['type']));
+            $message = sprintf('No outbox destination strategy registered for type "%s".', $target['type']);
+
+            throw new \RuntimeException($message);
         }
 
         $config     = $target['config'] ?? [];
