@@ -23,7 +23,7 @@ class OutboxTargetPublisher
     public function publish(
         DomainEvent $event,
         array $target,
-        ?array $deliveryContext = null
+        ?array $deliveryContext = null,
     ): void {
         if (empty($target['type'])) {
             throw new \RuntimeException('Outbox delivery has empty destination type.');
@@ -32,10 +32,10 @@ class OutboxTargetPublisher
         $strategy = $this->strategyRegistry->getByType($target['type']);
 
         if ($strategy === null) {
-            throw new \RuntimeException(sprintf('No outbox destination strategy registered for type "%s".', $type));
+            throw new \RuntimeException(sprintf('No outbox destination strategy registered for type "%s".', $target['type']));
         }
 
-        $config = $target['config'] ?? [];
+        $config     = $target['config'] ?? [];
         $deliveryId = '';
 
         if (!empty($deliveryContext['deliveryId'])) {
