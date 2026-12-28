@@ -97,32 +97,75 @@ class OutboxRepository
         return $this->claimDeliveryBatchOptimistic($limit, $claimOwner, $now, $lockUntil);
     }
 
-    public function markDeliveryPublished(string $deliveryId, string $eventId): void
+    /**
+     * Gives a claimed delivery a full lock again, right before it is delivered.
+     *
+     * @return bool false when the delivery is no longer held by this owner; it must not be delivered then
+     */
+    public function renewLock(string $deliveryId, string $lockOwner, int $lockSeconds): bool
+    {
+        $now         = new \DateTimeImmutable();
+        $lockedUntil = $now->modify(sprintf('+%d seconds', $lockSeconds));
+        $params      = [
+            'lockedUntil' => $lockedUntil->format(Defaults::STORAGE_DATE_TIME_FORMAT),
+            'now'         => $now->format(Defaults::STORAGE_DATE_TIME_FORMAT),
+            'id'          => $deliveryId,
+            'processing'  => self::STATUS_PROCESSING,
+            'lockOwner'   => $lockOwner,
+        ];
+
+        $this->connection->executeStatement(<<<'SQL'
+                UPDATE `fib_outbox_delivery`
+                SET
+                    `locked_until` = :lockedUntil,
+                    `updated_at` = :now
+                WHERE `id` = :id
+                  AND `status` = :processing
+                  AND `lock_owner` = :lockOwner
+            SQL, $params);
+
+        // Read back instead of counting affected rows: MySQL reports 0 when the lock already had this value.
+        return $this->connection->fetchOne(<<<'SQL'
+                SELECT 1
+                FROM `fib_outbox_delivery`
+                WHERE `id` = :id
+                  AND `status` = :processing
+                  AND `lock_owner` = :lockOwner
+                  AND `locked_until` = :lockedUntil
+            SQL, $params) !== false;
+    }
+
+    /**
+     * @return bool false when the lock went to another worker meanwhile; nothing is stored then
+     */
+    public function markDeliveryPublished(string $deliveryId, string $eventId, string $lockOwner): bool
     {
         $now = (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT);
 
-        $this->connection->update(self::DELIVERY_TABLE, [
+        return $this->storeResult($deliveryId, $eventId, $lockOwner, [
             'status'       => self::STATUS_PUBLISHED,
             'published_at' => $now,
             'locked_until' => null,
             'lock_owner'   => null,
             'last_error'   => null,
             'updated_at'   => $now,
-        ], ['id' => $deliveryId]);
-
-        $this->syncEventStatus($eventId);
+        ]);
     }
 
+    /**
+     * @return bool false when the lock went to another worker meanwhile; nothing is stored then
+     */
     public function rescheduleDelivery(
         string $deliveryId,
         string $eventId,
+        string $lockOwner,
         int $attempts,
         \DateTimeImmutable $availableAt,
         string $errorMessage,
-    ): void {
+    ): bool {
         $now = (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT);
 
-        $this->connection->update(self::DELIVERY_TABLE, [
+        return $this->storeResult($deliveryId, $eventId, $lockOwner, [
             'status'       => self::STATUS_FAILED,
             'attempts'     => $attempts,
             'available_at' => $availableAt->format(Defaults::STORAGE_DATE_TIME_FORMAT),
@@ -130,29 +173,29 @@ class OutboxRepository
             'lock_owner'   => null,
             'last_error'   => mb_substr($errorMessage, 0, 65000),
             'updated_at'   => $now,
-        ], ['id' => $deliveryId]);
-
-        $this->syncEventStatus($eventId);
+        ]);
     }
 
+    /**
+     * @return bool false when the lock went to another worker meanwhile; nothing is stored then
+     */
     public function markDeliveryDead(
         string $deliveryId,
         string $eventId,
+        string $lockOwner,
         int $attempts,
         string $errorMessage,
-    ): void {
+    ): bool {
         $now = (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT);
 
-        $this->connection->update(self::DELIVERY_TABLE, [
+        return $this->storeResult($deliveryId, $eventId, $lockOwner, [
             'status'       => self::STATUS_DEAD,
             'attempts'     => $attempts,
             'locked_until' => null,
             'lock_owner'   => null,
             'last_error'   => mb_substr($errorMessage, 0, 65000),
             'updated_at'   => $now,
-        ], ['id' => $deliveryId]);
-
-        $this->syncEventStatus($eventId);
+        ]);
     }
 
     public function resetExpiredProcessingLocks(): int
@@ -436,6 +479,27 @@ class OutboxRepository
         }
 
         return $count;
+    }
+
+    /**
+     * Stores the result of a delivery only for the worker that still holds its lock. A worker whose lock expired
+     * and went to another one must not overwrite what that one stores.
+     *
+     * @param array<string, mixed> $values
+     */
+    private function storeResult(string $deliveryId, string $eventId, string $lockOwner, array $values): bool
+    {
+        $stored = $this->connection->update(self::DELIVERY_TABLE, $values, [
+            'id'         => $deliveryId,
+            'status'     => self::STATUS_PROCESSING,
+            'lock_owner' => $lockOwner,
+        ]) === 1;
+
+        if ($stored) {
+            $this->syncEventStatus($eventId);
+        }
+
+        return $stored;
     }
 
     /**
@@ -765,6 +829,7 @@ class OutboxRepository
                     d.`target_type`,
                     d.`target_config`,
                     d.`attempts` AS `delivery_attempts`,
+                    d.`lock_owner` AS `delivery_lock_owner`,
                     e.*
                 FROM `fib_outbox_delivery` d
                 INNER JOIN `fib_outbox_event` e ON e.`id` = d.`event_id`

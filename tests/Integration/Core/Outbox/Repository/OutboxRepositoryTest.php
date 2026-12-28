@@ -222,7 +222,7 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         $event = $this->appendEvent();
         $rows  = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
 
-        $this->repository->markDeliveryPublished((string) $rows[0]['delivery_id'], $event->getId());
+        $this->repository->markDeliveryPublished((string) $rows[0]['delivery_id'], $event->getId(), (string) $rows[0]['delivery_lock_owner']);
 
         $delivery = $this->fetchDelivery($event->getId());
         self::assertSame(OutboxRepository::STATUS_PUBLISHED, $delivery['status']);
@@ -243,6 +243,7 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         $this->repository->rescheduleDelivery(
             (string) $rows[0]['delivery_id'],
             $event->getId(),
+            (string) $rows[0]['delivery_lock_owner'],
             1,
             new \DateTimeImmutable('+5 minutes'),
             'HTTP 503',
@@ -272,7 +273,7 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         $event = $this->appendEvent();
         $rows  = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
 
-        $this->repository->markDeliveryDead((string) $rows[0]['delivery_id'], $event->getId(), 3, 'HTTP 400');
+        $this->repository->markDeliveryDead((string) $rows[0]['delivery_id'], $event->getId(), (string) $rows[0]['delivery_lock_owner'], 3, 'HTTP 400');
 
         $delivery = $this->fetchDelivery($event->getId());
         self::assertSame(OutboxRepository::STATUS_DEAD, $delivery['status']);
@@ -283,11 +284,13 @@ final class OutboxRepositoryTest extends DatabaseTestCase
 
     public function testEventStaysFailedWhileOneOfItsDeliveriesIsStillFailing(): void
     {
-        $event = $this->appendEvent(['erp', 'crm']);
-        $rows  = array_column($this->repository->claimDeliveryBatch(10, 'worker-a', 60), 'delivery_id', 'target_key');
+        $event   = $this->appendEvent(['erp', 'crm']);
+        $claimed = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $rows    = array_column($claimed, 'delivery_id', 'target_key');
+        $owner   = (string) $claimed[0]['delivery_lock_owner'];
 
-        $this->repository->markDeliveryPublished((string) $rows['erp'], $event->getId());
-        $this->repository->rescheduleDelivery((string) $rows['crm'], $event->getId(), 1, new \DateTimeImmutable('+5 minutes'), 'timeout');
+        $this->repository->markDeliveryPublished((string) $rows['erp'], $event->getId(), $owner);
+        $this->repository->rescheduleDelivery((string) $rows['crm'], $event->getId(), $owner, 1, new \DateTimeImmutable('+5 minutes'), 'timeout');
 
         self::assertSame(OutboxRepository::STATUS_FAILED, $this->fetchEvent($event->getId())['status']);
     }
@@ -306,11 +309,38 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         self::assertSame(OutboxRepository::STATUS_PROCESSING, $this->fetchDelivery($event->getId(), 'crm')['status']);
     }
 
+    public function testResultIsNotStoredForAWorkerThatLostItsLock(): void
+    {
+        $this->appendEvent();
+        $this->appendEvent();
+        $this->appendEvent();
+        $rows  = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $owner = (string) $rows[0]['delivery_lock_owner'];
+
+        // The lock expired and another worker took the deliveries over.
+        $this->connection->executeStatement("UPDATE `fib_outbox_delivery` SET `lock_owner` = 'worker-b:1'");
+
+        self::assertFalse($this->repository->markDeliveryPublished((string) $rows[0]['delivery_id'], (string) $rows[0]['event_id'], $owner));
+        self::assertFalse($this->repository->rescheduleDelivery(
+            (string) $rows[1]['delivery_id'],
+            (string) $rows[1]['event_id'],
+            $owner,
+            1,
+            new \DateTimeImmutable('+5 minutes'),
+            'HTTP 503',
+        ));
+        self::assertFalse($this->repository->markDeliveryDead((string) $rows[2]['delivery_id'], (string) $rows[2]['event_id'], $owner, 3, 'HTTP 400'));
+
+        self::assertSame(3, (int) $this->connection->fetchOne(
+            "SELECT COUNT(*) FROM `fib_outbox_delivery` WHERE `status` = 'processing' AND `lock_owner` = 'worker-b:1' AND `attempts` = 0",
+        ));
+    }
+
     public function testStatusCountsGroupEventsByStatus(): void
     {
         $published = $this->appendEvent();
         $rows      = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
-        $this->repository->markDeliveryPublished((string) $rows[0]['delivery_id'], $published->getId());
+        $this->repository->markDeliveryPublished((string) $rows[0]['delivery_id'], $published->getId(), (string) $rows[0]['delivery_lock_owner']);
         $this->appendEvent();
         $this->appendEvent();
 

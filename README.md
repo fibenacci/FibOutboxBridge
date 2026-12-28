@@ -144,6 +144,17 @@ Dispatcher flow:
 
 Event status is aggregated from delivery statuses.
 
+## Delivery Guarantee
+
+Delivery is at-least-once: an event is never lost, and in rare cases a destination receives a delivery twice (a worker dies, or the destination accepts the request but its answer never arrives). No outbox can rule that out, so the receiver has to drop repeats.
+
+What the plugin does to keep repeats rare and harmless:
+
+- A delivery is locked for one worker, and the lock is renewed right before it is sent. A delivery whose lock went to another worker is not sent.
+- A result is stored only by the worker that still holds the lock.
+- The lock lasts at least 30 seconds, longer than one HTTP delivery can take (10 seconds).
+- `webhook` sends `Idempotency-Key` (and `X-Outbox-Delivery-Id`) with the delivery id, identical for every attempt of that delivery. Receivers should store the key and ignore a request whose key they have seen.
+
 ## Administration
 
 Areas:
