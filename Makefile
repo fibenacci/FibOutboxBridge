@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 RUN := docker compose run --rm php
 
-.PHONY: help build install shell phpstan cs-check cs-fix phpcs test test-integration lint
+.PHONY: help build install shell phpstan cs-check cs-fix phpcs test test-integration lint shop-up shop-install shop-admin shop-down
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-12s %s\n", $$1, $$2}'
@@ -35,3 +35,20 @@ test-integration: ## Run the integration tests against the test database
 	$(RUN) vendor/bin/phpunit --testsuite integration
 
 lint: cs-check phpcs phpstan ## Run every static check
+
+SHOP := docker compose --profile shop exec -T shopware
+
+shop-up: ## Start a local Shopware with the plugin mounted (http://localhost:8890/admin, admin / shopware)
+	docker compose --profile shop up -d --wait shopware
+
+shop-install: ## Install and activate the plugin in the local Shopware, then build the administration
+	$(SHOP) bin/console plugin:refresh
+	$(SHOP) bin/console plugin:install --activate --clearCache FibOutboxBridge
+	$(MAKE) shop-admin
+
+shop-admin: ## Rebuild the administration of the local Shopware after a change
+	$(SHOP) bash -c './bin/build-administration.sh'
+	$(SHOP) bin/console cache:clear
+
+shop-down: ## Stop the local Shopware and drop its data
+	docker compose --profile shop rm -sfv shopware

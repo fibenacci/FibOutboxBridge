@@ -22,5 +22,18 @@ services:
             timeout: 3s
             retries: 40
 
+    # A complete Shopware to look at the administration module: `make shop-up`, then `make shop-install`.
+    shopware:
+        image: dockware/dev:6.6.10.6
+        profiles: [shop]
+        environment:
+            APP_URL: http://localhost:8890
+            XDEBUG_ENABLED: 0
+        ports:
+            - '127.0.0.1:8890:80'
+        volumes:
+            - ./src:/var/www/html/custom/plugins/FibOutboxBridge/src
+            - ./composer.json:/var/www/html/custom/plugins/FibOutboxBridge/composer.json:ro
+
 volumes:
     composer-cache:
