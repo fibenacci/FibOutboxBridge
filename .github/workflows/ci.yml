@@ -55,5 +55,9 @@ jobs:
               run: docker compose run --rm php composer show shopware/core --format=json
             - name: PHPStan
               run: docker compose run --rm php vendor/bin/phpstan analyse -c phpstan.neon.dist --memory-limit=1G --no-progress
-            - name: PHPUnit
-              run: docker compose run --rm php vendor/bin/phpunit
+            - name: Unit tests
+              run: docker compose run --rm php vendor/bin/phpunit --testsuite unit
+            - name: Start the test database
+              run: docker compose up -d --wait mariadb
+            - name: Integration tests
+              run: docker compose run --rm php vendor/bin/phpunit --testsuite integration
