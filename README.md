@@ -98,6 +98,7 @@ This makes the type and config fields appear automatically in Admin destination 
 
 - `sftp` runs via Flysystem and is optional: the type only exists when `league/flysystem-sftp-v3` is installed (`composer require league/flysystem-sftp-v3`). Without it the type is missing in the administration, and deliveries to an existing sftp destination are retried and end `dead`.
 - `centrifugo` uses the HTTP API (`apiUrl`, `apiKey`, `channel`) via Guzzle.
+- `webhook` and `centrifugo` give up on a destination after 5 seconds without a connection or 10 seconds in total. Override the container parameters `fib_outbox.http_client.connect_timeout` and `fib_outbox.http_client.timeout` to change that. A timeout is retried like any other failure.
 
 ## Credential Security (New)
 
