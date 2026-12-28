@@ -29,6 +29,17 @@ jobs:
             - name: php-cs-fixer
               run: docker compose run --rm php vendor/bin/php-cs-fixer fix --config=php-cs-fixer.dist.php --dry-run --diff --allow-risky=yes
 
+    administration:
+        name: Administration
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Administration tests
+              run: make test-admin
+
     shopware:
         name: Shopware ${{ matrix.shopware }}
         runs-on: ubuntu-24.04

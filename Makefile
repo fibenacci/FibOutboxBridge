@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 RUN := docker compose run --rm php
 
-.PHONY: help build install shell phpstan cs-check cs-fix phpcs test test-integration lint shop-up shop-install shop-admin shop-down
+.PHONY: help build install shell phpstan cs-check cs-fix phpcs test test-integration test-admin lint shop-up shop-install shop-admin shop-down
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-12s %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ test: ## Run the unit tests
 test-integration: ## Run the integration tests against the test database
 	docker compose up -d --wait mariadb
 	$(RUN) vendor/bin/phpunit --testsuite integration
+
+test-admin: ## Run the administration tests
+	docker compose --profile tools run --rm node node --import ./tests/Administration/register-loader.mjs --test "tests/Administration/*.test.mjs"
 
 lint: cs-check phpcs phpstan ## Run every static check
 
