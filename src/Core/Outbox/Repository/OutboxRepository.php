@@ -440,7 +440,7 @@ class OutboxRepository
     public function getOldestPendingLagSeconds(): ?int
     {
         $value = $this->connection->fetchOne(<<<SQL
-                SELECT TIMESTAMPDIFF(SECOND, MIN(`occurred_at`), NOW(3))
+                SELECT TIMESTAMPDIFF(SECOND, MIN(`occurred_at`), UTC_TIMESTAMP(3))
                 FROM `fib_outbox_event`
                 WHERE `status` = :status
             SQL, [
