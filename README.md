@@ -162,6 +162,19 @@ No role gets either by default; administrators have full access. Destination con
 
 Uninstalling drops the five `fib_outbox_*` tables, unless the uninstall keeps user data (`bin/console plugin:uninstall FibOutboxBridge --keep-user-data`, or the switch in the administration).
 
+## Local Shopware
+
+To look at the administration module in a complete Shopware 6.6:
+
+```bash
+make shop-up        # http://localhost:8890/admin, user admin, password shopware (Dockware defaults)
+make shop-install   # install and activate the plugin, build the administration
+make shop-admin     # rebuild the administration after a change
+make shop-down      # stop it and drop its data
+```
+
+The instance is a throwaway: it has its own database inside the container.
+
 ## CLI / Operations
 
 - `fib:outbox:enqueue-test`
