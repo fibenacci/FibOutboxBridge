@@ -27,7 +27,7 @@ final class OutboxDispatcherTest extends DatabaseTestCase
 
         $result = $this->createDispatcher($strategy)->dispatchBatch();
 
-        self::assertSame(['claimed' => 1, 'published' => 1, 'retried' => 0, 'dead' => 0, 'errors' => 0], $result);
+        self::assertSame(['claimed' => 1, 'published' => 1, 'retried' => 0, 'dead' => 0, 'errors' => 0, 'expired' => 0], $result);
         self::assertCount(1, $strategy->published);
         self::assertSame($event->getId(), $strategy->published[0]['event']->getId());
         self::assertSame(['orderId' => 'order-1'], $strategy->published[0]['event']->getPayload());
@@ -56,7 +56,7 @@ final class OutboxDispatcherTest extends DatabaseTestCase
 
         $result = $this->createDispatcher(new RecordingStrategy(failure: new \RuntimeException('HTTP 503')))->dispatchBatch();
 
-        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 1, 'dead' => 0, 'errors' => 1], $result);
+        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 1, 'dead' => 0, 'errors' => 1, 'expired' => 0], $result);
 
         $delivery = $this->fetchDelivery($event->getId());
         self::assertSame(OutboxRepository::STATUS_FAILED, $delivery['status']);
@@ -100,13 +100,57 @@ final class OutboxDispatcherTest extends DatabaseTestCase
             eventDispatcher: $eventDispatcher,
         )->dispatchBatch();
 
-        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 1], $result);
+        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 1, 'expired' => 0], $result);
 
         $delivery = $this->fetchDelivery($event->getId());
         self::assertSame(OutboxRepository::STATUS_DEAD, $delivery['status']);
         self::assertSame(3, (int) $delivery['attempts']);
         self::assertSame(OutboxRepository::STATUS_DEAD, $this->fetchEvent($event->getId())['status']);
 
+        self::assertInstanceOf(OutboxDeliveryResultEvent::class, $announced[0]);
+        self::assertSame(OutboxDeliveryResultEvent::EVENT_NAME_FAILED, $announced[1]);
+    }
+
+    public function testDeliveryOfAWorkerThatDiedIsDeliveredByTheNextBatch(): void
+    {
+        $event = $this->appendEvent();
+        $this->repository->claimDeliveryBatch(10, 'crashed-worker', 60);
+        $this->updateDelivery($event->getId(), ['locked_until' => self::storageTime('-1 second')]);
+        $strategy = new RecordingStrategy();
+
+        $result = $this->createDispatcher($strategy)->dispatchBatch();
+
+        self::assertSame(['claimed' => 1, 'published' => 1, 'retried' => 0, 'dead' => 0, 'errors' => 0, 'expired' => 1], $result);
+        self::assertCount(1, $strategy->published);
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_PUBLISHED, $delivery['status']);
+        self::assertSame(1, (int) $delivery['attempts']);
+    }
+
+    public function testDeliveryThatKeepsKillingItsWorkerEndsDeadAndAnnouncesIt(): void
+    {
+        $event = $this->appendEvent();
+        $this->updateDelivery($event->getId(), ['attempts' => 2]);
+        $this->repository->claimDeliveryBatch(10, 'crashed-worker', 60);
+        $this->updateDelivery($event->getId(), ['locked_until' => self::storageTime('-1 second')]);
+
+        $announced       = [];
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->expects(self::once())->method('dispatch')->willReturnCallback(
+            static function (object $dispatched, ?string $name) use (&$announced): object {
+                $announced = [$dispatched, $name];
+
+                return $dispatched;
+            },
+        );
+        $strategy = new RecordingStrategy();
+
+        $result = $this->createDispatcher($strategy, maxAttempts: 3, eventDispatcher: $eventDispatcher)->dispatchBatch();
+
+        self::assertSame(['claimed' => 0, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 0, 'expired' => 1], $result);
+        self::assertSame([], $strategy->published);
+        self::assertSame(OutboxRepository::STATUS_DEAD, $this->fetchDelivery($event->getId())['status']);
         self::assertInstanceOf(OutboxDeliveryResultEvent::class, $announced[0]);
         self::assertSame(OutboxDeliveryResultEvent::EVENT_NAME_FAILED, $announced[1]);
     }

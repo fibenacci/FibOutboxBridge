@@ -38,14 +38,27 @@ class OutboxDispatcher
 
         $this->repository->seedMissingDeliveries($batchLimit);
 
+        $expired = $this->repository->releaseExpiredLocks($this->settings->getMaxAttempts());
+
+        foreach ($expired['dead'] as $row) {
+            $this->dispatchDeadDeliveryEvent(
+                DomainEvent::fromOutboxRow($row),
+                $this->buildTargetFromRow($row),
+                (string) $row['delivery_id'],
+                (int) $row['delivery_attempts'],
+                OutboxRepository::LOCK_EXPIRED_ERROR,
+            );
+        }
+
         $rows = $this->repository->claimDeliveryBatch($batchLimit, $worker, $this->settings->getLockSeconds());
 
         $result = [
             'claimed'   => count($rows),
             'published' => 0,
             'retried'   => 0,
-            'dead'      => 0,
+            'dead'      => count($expired['dead']),
             'errors'    => 0,
+            'expired'   => $expired['released'],
         ];
 
         foreach ($rows as $row) {
