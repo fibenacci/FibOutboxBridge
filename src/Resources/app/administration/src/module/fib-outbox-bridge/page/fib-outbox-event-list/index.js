@@ -9,7 +9,8 @@ Component.register('fib-outbox-event-list', {
     inject: [
         'repositoryFactory',
         'fibOutboxActionService',
-        'filterFactory'
+        'filterFactory',
+        'acl',
     ],
 
     mixins: [

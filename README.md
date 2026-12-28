@@ -141,6 +141,13 @@ Areas:
 - Event monitoring (filters, status, lag, actions)
 - Destination management (dynamic types and type-dependent config fields)
 
+Permissions (Settings -> Users & permissions -> Roles, group "Outbox bridge"):
+
+- `fib_outbox.viewer`: read events, destinations and routes
+- `fib_outbox.editor`: manage destinations and routes; dispatch, reset and replay deliveries
+
+No role gets either by default; administrators have full access. Destination configs can hold credential references, so grant `viewer` deliberately.
+
 ## CLI / Operations
 
 - `fib:outbox:enqueue-test`

@@ -1,4 +1,11 @@
 {
+  "sw-privileges": {
+    "permissions": {
+      "fib_outbox": {
+        "label": "Outbox Bridge"
+      }
+    }
+  },
   "fib-outbox-bridge": {
     "module": {
       "title": "Outbox Bridge",
