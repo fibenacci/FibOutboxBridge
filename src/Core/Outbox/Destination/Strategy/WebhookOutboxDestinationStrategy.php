@@ -66,6 +66,8 @@ class WebhookOutboxDestinationStrategy implements OutboxDestinationStrategyInter
 
         if (!empty($context['deliveryId'])) {
             $headers['X-Outbox-Delivery-Id'] = $context['deliveryId'];
+            // The same for every attempt of this delivery, so the receiver can drop a repeat.
+            $headers['Idempotency-Key'] = $context['deliveryId'];
         }
 
         if (($config['headers'] ?? null) === (array) ($config['headers'] ?? null)) {
