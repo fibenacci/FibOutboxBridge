@@ -158,6 +158,10 @@ Permissions (Settings -> Users & permissions -> Roles, group "Outbox bridge"):
 
 No role gets either by default; administrators have full access. Destination configs can hold credential references, so grant `viewer` deliberately.
 
+## Uninstall
+
+Uninstalling drops the five `fib_outbox_*` tables, unless the uninstall keeps user data (`bin/console plugin:uninstall FibOutboxBridge --keep-user-data`, or the switch in the administration).
+
 ## CLI / Operations
 
 - `fib:outbox:enqueue-test`
