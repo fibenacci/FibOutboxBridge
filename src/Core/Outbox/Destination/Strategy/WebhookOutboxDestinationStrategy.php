@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Core\Outbox\Destination\Strategy;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyInterface;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use GuzzleHttp\ClientInterface;
@@ -11,6 +12,11 @@ use GuzzleHttp\Exception\GuzzleException;
 
 class WebhookOutboxDestinationStrategy implements OutboxDestinationStrategyInterface
 {
+    /**
+     * Request Timeout, Too Early and Too Many Requests ask the client to come back later.
+     */
+    private const RETRYABLE_CLIENT_ERRORS = [408, 425, 429];
+
     public function __construct(
         private readonly ClientInterface $httpClient,
     ) {
@@ -58,7 +64,7 @@ class WebhookOutboxDestinationStrategy implements OutboxDestinationStrategyInter
             'X-Outbox-Destination-Key' => $context['key'],
         ];
 
-        if (empty($context['deliveryId'])) {
+        if (!empty($context['deliveryId'])) {
             $headers['X-Outbox-Delivery-Id'] = $context['deliveryId'];
         }
 
@@ -74,15 +80,26 @@ class WebhookOutboxDestinationStrategy implements OutboxDestinationStrategyInter
 
         try {
             $response = $this->httpClient->request('POST', $config['url'], [
-                'headers' => $headers,
-                'json'    => $event->toArray(),
+                'headers'     => $headers,
+                'json'        => $event->toArray(),
+                'http_errors' => false,
             ]);
         } catch (GuzzleException $e) {
             throw new \RuntimeException(sprintf('Webhook publish failed: %s', $e->getMessage()), 0, $e);
         }
 
-        if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
-            throw new \RuntimeException(sprintf('Webhook publish failed with HTTP %d.', $response->getStatusCode()));
+        $status = $response->getStatusCode();
+
+        if ($status >= 200 && $status < 300) {
+            return;
         }
+
+        $message = sprintf('Webhook publish failed with HTTP %d.', $status);
+
+        if ($status >= 400 && $status < 500 && !\in_array($status, self::RETRYABLE_CLIENT_ERRORS, true)) {
+            throw new PermanentDeliveryException($message);
+        }
+
+        throw new \RuntimeException($message);
     }
 }

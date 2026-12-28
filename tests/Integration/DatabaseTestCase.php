@@ -14,6 +14,7 @@ use Fib\OutboxBridge\Migration\Migration1769020000CreateOutboxTable;
 use Fib\OutboxBridge\Migration\Migration1769021000CreateOutboxDeliveryTable;
 use Fib\OutboxBridge\Migration\Migration1769022000CreateOutboxRoutingTables;
 use Fib\OutboxBridge\Migration\Migration1769023000CreateOutboxDestinationAndDeliveryReference;
+use Fib\OutboxBridge\Migration\Migration1798470000AddOutboxEventDedupeKey;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Defaults;
 
@@ -50,9 +51,9 @@ abstract class DatabaseTestCase extends TestCase
     /**
      * @param list<string> $targetKeys
      */
-    protected function appendEvent(array $targetKeys = ['erp'], string $type = 'recording'): DomainEvent
+    protected function appendEvent(array $targetKeys = ['erp'], string $type = 'recording', ?string $dedupeKey = null): DomainEvent
     {
-        $event = DomainEvent::create('checkout.order.placed', 'order', 'order-1', ['orderId' => 'order-1']);
+        $event = DomainEvent::create('checkout.order.placed', 'order', 'order-1', ['orderId' => 'order-1'], dedupeKey: $dedupeKey);
 
         $destinations = [];
 
@@ -131,6 +132,7 @@ abstract class DatabaseTestCase extends TestCase
         (new Migration1769021000CreateOutboxDeliveryTable())->update($connection);
         (new Migration1769022000CreateOutboxRoutingTables())->update($connection);
         (new Migration1769023000CreateOutboxDestinationAndDeliveryReference())->update($connection);
+        (new Migration1798470000AddOutboxEventDedupeKey())->update($connection);
 
         return self::$sharedConnection = $connection;
     }

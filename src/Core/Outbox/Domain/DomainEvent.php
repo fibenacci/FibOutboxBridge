@@ -21,6 +21,7 @@ class DomainEvent
         private readonly \DateTimeImmutable $occurredAt,
         private readonly array $payload,
         private readonly ?array $meta = null,
+        private readonly ?string $dedupeKey = null,
     ) {
     }
 
@@ -36,6 +37,7 @@ class DomainEvent
         ?array $meta = null,
         ?string $eventId = null,
         ?\DateTimeImmutable $occurredAt = null,
+        ?string $dedupeKey = null,
     ): self {
         return new self(
             $eventId ?? Uuid::randomHex(),
@@ -44,7 +46,8 @@ class DomainEvent
             $aggregateId,
             $occurredAt ?? new \DateTimeImmutable(),
             $payload,
-            $meta
+            $meta,
+            $dedupeKey,
         );
     }
 
@@ -64,8 +67,17 @@ class DomainEvent
             (string) $row['aggregate_id'],
             $occurredAt,
             $payload === (array) $payload ? $payload : [],
-            $meta === (array) $meta ? $meta : null
+            $meta === (array) $meta ? $meta : null,
+            isset($row['dedupe_key']) ? (string) $row['dedupe_key'] : null,
         );
+    }
+
+    /**
+     * Enqueueing a second event with the same key stores nothing. Null means the event is never deduplicated.
+     */
+    public function getDedupeKey(): ?string
+    {
+        return $this->dedupeKey;
     }
 
     public function getId(): string

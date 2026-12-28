@@ -6,7 +6,7 @@ const { Criteria } = Data;
 Component.register('fib-outbox-routing', {
     template,
 
-    inject: ['repositoryFactory', 'fibOutboxActionService'],
+    inject: ['repositoryFactory', 'fibOutboxActionService', 'acl'],
 
     mixins: [
         Mixin.getByName('notification'),

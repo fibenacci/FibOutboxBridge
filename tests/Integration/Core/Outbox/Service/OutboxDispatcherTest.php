@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fib\OutboxBridge\Tests\Integration\Core\Outbox\Service;
 
 use Fib\OutboxBridge\Core\Outbox\Config\OutboxSettings;
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyRegistry;
 use Fib\OutboxBridge\Core\Outbox\Flow\OutboxDeliveryResultEvent;
 use Fib\OutboxBridge\Core\Outbox\Publisher\OutboxTargetPublisher;
@@ -152,6 +153,34 @@ final class OutboxDispatcherTest extends DatabaseTestCase
         self::assertSame([], $strategy->published);
         self::assertSame(OutboxRepository::STATUS_DEAD, $this->fetchDelivery($event->getId())['status']);
         self::assertInstanceOf(OutboxDeliveryResultEvent::class, $announced[0]);
+        self::assertSame(OutboxDeliveryResultEvent::EVENT_NAME_FAILED, $announced[1]);
+    }
+
+    public function testPermanentFailureIsDeadOnTheFirstAttemptAndAnnouncesIt(): void
+    {
+        $event = $this->appendEvent();
+
+        $announced       = [];
+        $eventDispatcher = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcher->expects(self::once())->method('dispatch')->willReturnCallback(
+            static function (object $dispatched, ?string $name) use (&$announced): object {
+                $announced = [$dispatched, $name];
+
+                return $dispatched;
+            },
+        );
+
+        $result = $this->createDispatcher(
+            new RecordingStrategy(failure: new PermanentDeliveryException('HTTP 400')),
+            eventDispatcher: $eventDispatcher,
+        )->dispatchBatch();
+
+        self::assertSame(['claimed' => 1, 'published' => 0, 'retried' => 0, 'dead' => 1, 'errors' => 1, 'expired' => 0], $result);
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_DEAD, $delivery['status']);
+        self::assertSame(1, (int) $delivery['attempts']);
+        self::assertSame('HTTP 400', $delivery['last_error']);
         self::assertSame(OutboxDeliveryResultEvent::EVENT_NAME_FAILED, $announced[1]);
     }
 

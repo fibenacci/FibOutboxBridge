@@ -18,12 +18,12 @@ Module.register('fib-outbox-bridge', {
         list: {
             component: 'fib-outbox-event-list',
             path: 'list',
-            meta: { privilege: 'fib_outbox_event:read' },
+            meta: { privilege: 'fib_outbox.viewer' },
         },
         routing: {
             component: 'fib-outbox-routing',
             path: 'routing',
-            meta: { privilege: 'fib_outbox_route:read' },
+            meta: { privilege: 'fib_outbox.viewer' },
         },
     },
 
@@ -31,6 +31,6 @@ Module.register('fib-outbox-bridge', {
         group: 'system',
         to: 'fib.outbox.bridge.list',
         icon: 'regular-iot-connection',
-        privilege: 'fib_outbox_event:read',
+        privilege: 'fib_outbox.viewer',
     },
 });

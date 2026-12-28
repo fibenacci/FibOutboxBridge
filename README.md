@@ -25,6 +25,12 @@ The outbox solves this by decoupling:
 Delivery semantics are **at-least-once**.  
 For “exactly-once behavior,” the consumer needs idempotency (`eventId` dedupe).
 
+## Enqueueing Once
+
+An event may carry a dedupe key (`DomainEvent::create(..., dedupeKey: 'paid-order:' . $orderId)`).
+A second event with the same key stores nothing; `appendWithDestinations()` returns `false` and `appendMany()` skips it.
+Events without a key are never deduplicated. An event and its deliveries are stored in one transaction.
+
 ## Target Architecture
 
 `Flow Action -> Outbox -> Worker -> Destination Strategy -> Status/Retry/Observability`
@@ -77,10 +83,13 @@ Built-in types:
 - `centrifugo`
 - `null`
 
+`webhook` treats HTTP 4xx as permanent (no retry), except 408, 425 and 429.
+
 ### Add a New Destination
 
 1. Implement class: `OutboxDestinationStrategyInterface`
 2. Implement `getType()`, `getLabel()`, `getConfigFields()`, `validateConfig()`, `publish()`
+   - throw `PermanentDeliveryException` from `publish()` when repeating cannot succeed (rejected payload, missing permission); any other exception is retried
 3. Register service in `services.xml` and tag it with `fib_outbox.destination_strategy`
 
 This makes the type and config fields appear automatically in Admin destination management and available in the dispatcher.
@@ -131,6 +140,7 @@ Dispatcher flow:
 4. Success -> `published`
 5. Failure -> `failed` + `available_at` (backoff)
 6. Max attempts reached -> `dead`
+7. `PermanentDeliveryException` from the strategy -> `dead` at once, no retry
 
 Event status is aggregated from delivery statuses.
 
@@ -140,6 +150,13 @@ Areas:
 
 - Event monitoring (filters, status, lag, actions)
 - Destination management (dynamic types and type-dependent config fields)
+
+Permissions (Settings -> Users & permissions -> Roles, group "Outbox bridge"):
+
+- `fib_outbox.viewer`: read events, destinations and routes
+- `fib_outbox.editor`: manage destinations and routes; dispatch, reset and replay deliveries
+
+No role gets either by default; administrators have full access. Destination configs can hold credential references, so grant `viewer` deliberately.
 
 ## Uninstall
 
