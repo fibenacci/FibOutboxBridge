@@ -125,11 +125,12 @@ Additionally for flow targets:
 
 Dispatcher flow:
 
-1. Claim due deliveries
-2. Publish via matching strategy
-3. Success -> `published`
-4. Failure -> `failed` + `available_at` (backoff)
-5. Max attempts reached -> `dead`
+1. Release locks that expired without a result (the worker died): counted as a failed attempt, due again at once, or `dead` on the last attempt
+2. Claim due deliveries (the event shows `processing` while one of its deliveries is claimed)
+3. Publish via matching strategy
+4. Success -> `published`
+5. Failure -> `failed` + `available_at` (backoff)
+6. Max attempts reached -> `dead`
 
 Event status is aggregated from delivery statuses.
 

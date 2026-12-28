@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 RUN := docker compose run --rm php
 
-.PHONY: help build install shell phpstan cs-check cs-fix phpcs test lint
+.PHONY: help build install shell phpstan cs-check cs-fix phpcs test test-integration lint
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-12s %s\n", $$1, $$2}'
@@ -28,6 +28,10 @@ phpcs: ## Run PHP_CodeSniffer
 	$(RUN) vendor/bin/phpcs --standard=phpcs.xml.dist
 
 test: ## Run the unit tests
-	$(RUN) vendor/bin/phpunit
+	$(RUN) vendor/bin/phpunit --testsuite unit
+
+test-integration: ## Run the integration tests against the test database
+	docker compose up -d --wait mariadb
+	$(RUN) vendor/bin/phpunit --testsuite integration
 
 lint: cs-check phpcs phpstan ## Run every static check

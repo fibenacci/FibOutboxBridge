@@ -1,0 +1,252 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fib\OutboxBridge\Tests\Integration\Core\Outbox\Repository;
+
+use Fib\OutboxBridge\Core\Outbox\Repository\OutboxRepository;
+use Fib\OutboxBridge\Tests\Integration\DatabaseTestCase;
+use PHPUnit\Framework\Attributes\CoversClass;
+
+#[CoversClass(OutboxRepository::class)]
+final class OutboxRepositoryTest extends DatabaseTestCase
+{
+    public function testAppendedEventGetsOnePendingDeliveryPerDestination(): void
+    {
+        $event = $this->appendEvent(['erp', 'crm']);
+
+        $stored = $this->fetchEvent($event->getId());
+        self::assertSame('checkout.order.placed', $stored['event_name']);
+        self::assertSame(OutboxRepository::STATUS_PENDING, $stored['status']);
+        self::assertSame(['orderId' => 'order-1'], json_decode((string) $stored['payload'], true));
+
+        foreach (['erp', 'crm'] as $targetKey) {
+            $delivery = $this->fetchDelivery($event->getId(), $targetKey);
+            self::assertSame(OutboxRepository::STATUS_PENDING, $delivery['status']);
+            self::assertSame(md5($targetKey), $delivery['destination_id']);
+            self::assertSame(0, (int) $delivery['attempts']);
+        }
+    }
+
+    public function testEventWithoutDestinationsIsNotStored(): void
+    {
+        $this->appendEvent([]);
+
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event`'));
+    }
+
+    public function testClaimLocksADueDeliveryAndReturnsItWithItsEvent(): void
+    {
+        $event = $this->appendEvent();
+
+        $rows = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+
+        self::assertCount(1, $rows);
+        self::assertSame($event->getId(), $rows[0]['event_id']);
+        self::assertSame('erp', $rows[0]['target_key']);
+        self::assertSame('recording', $rows[0]['target_type']);
+        self::assertSame('checkout.order.placed', $rows[0]['event_name']);
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_PROCESSING, $delivery['status']);
+        self::assertStringStartsWith('worker-a:', (string) $delivery['lock_owner']);
+        self::assertGreaterThan(self::storageTime('+50 seconds'), $delivery['locked_until']);
+    }
+
+    public function testClaimMarksTheEventAsProcessing(): void
+    {
+        $event = $this->appendEvent();
+
+        $rows = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+
+        self::assertSame(OutboxRepository::STATUS_PROCESSING, $this->fetchEvent($event->getId())['status']);
+        self::assertSame(OutboxRepository::STATUS_PROCESSING, $rows[0]['status']);
+    }
+
+    public function testExpiredLockIsReleasedAsAFailedAttemptThatIsDueAtOnce(): void
+    {
+        $event = $this->appendEvent(['erp', 'crm']);
+        $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $this->updateDelivery($event->getId(), ['locked_until' => self::storageTime('-1 second')]);
+
+        $released = $this->repository->releaseExpiredLocks(5);
+
+        self::assertSame(1, $released['released']);
+        self::assertSame([], $released['dead']);
+
+        $expired = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_FAILED, $expired['status']);
+        self::assertSame(1, (int) $expired['attempts']);
+        self::assertNull($expired['locked_until']);
+        self::assertNull($expired['lock_owner']);
+        self::assertStringContainsString('lock expired', (string) $expired['last_error']);
+
+        $untouched = $this->fetchDelivery($event->getId(), 'crm');
+        self::assertSame(OutboxRepository::STATUS_PROCESSING, $untouched['status']);
+        self::assertSame(0, (int) $untouched['attempts']);
+
+        self::assertSame(['erp'], array_column($this->repository->claimDeliveryBatch(10, 'worker-b', 60), 'target_key'));
+    }
+
+    public function testExpiredLockOnTheLastAttemptIsReleasedAsDead(): void
+    {
+        $event = $this->appendEvent();
+        $this->updateDelivery($event->getId(), ['attempts' => 2]);
+        $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $this->updateDelivery($event->getId(), ['locked_until' => self::storageTime('-1 second')]);
+
+        $released = $this->repository->releaseExpiredLocks(3);
+
+        self::assertSame(1, $released['released']);
+        self::assertCount(1, $released['dead']);
+        self::assertSame($event->getId(), $released['dead'][0]['event_id']);
+        self::assertSame(3, (int) $released['dead'][0]['delivery_attempts']);
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_DEAD, $delivery['status']);
+        self::assertSame(3, (int) $delivery['attempts']);
+        self::assertSame(OutboxRepository::STATUS_DEAD, $this->fetchEvent($event->getId())['status']);
+    }
+
+    public function testLockThatHasNotExpiredIsNotReleased(): void
+    {
+        $event = $this->appendEvent();
+        $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+
+        self::assertSame(0, $this->repository->releaseExpiredLocks(5)['released']);
+        self::assertSame(OutboxRepository::STATUS_PROCESSING, $this->fetchDelivery($event->getId())['status']);
+    }
+
+    public function testClaimedDeliveryIsNotClaimedAgain(): void
+    {
+        $this->appendEvent();
+
+        self::assertCount(1, $this->repository->claimDeliveryBatch(10, 'worker-a', 60));
+        self::assertSame([], $this->repository->claimDeliveryBatch(10, 'worker-b', 60));
+    }
+
+    public function testDeliveryThatIsNotYetAvailableIsNotClaimed(): void
+    {
+        $event = $this->appendEvent();
+        $this->updateDelivery($event->getId(), ['available_at' => self::storageTime('+10 minutes')]);
+
+        self::assertSame([], $this->repository->claimDeliveryBatch(10, 'worker-a', 60));
+    }
+
+    public function testClaimRespectsTheLimitAndTakesTheOldestFirst(): void
+    {
+        $event = $this->appendEvent(['erp', 'crm', 'bi']);
+        $this->updateDelivery($event->getId(), ['available_at' => self::storageTime('-3 minutes')], 'bi');
+        $this->updateDelivery($event->getId(), ['available_at' => self::storageTime('-2 minutes')], 'crm');
+        $this->updateDelivery($event->getId(), ['available_at' => self::storageTime('-1 minute')], 'erp');
+
+        $rows = $this->repository->claimDeliveryBatch(2, 'worker-a', 60);
+
+        self::assertSame(['bi', 'crm'], array_column($rows, 'target_key'));
+        self::assertSame(OutboxRepository::STATUS_PENDING, $this->fetchDelivery($event->getId(), 'erp')['status']);
+    }
+
+    public function testPublishedDeliveryReleasesItsLockAndPublishesTheEvent(): void
+    {
+        $event = $this->appendEvent();
+        $rows  = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+
+        $this->repository->markDeliveryPublished((string) $rows[0]['delivery_id'], $event->getId());
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_PUBLISHED, $delivery['status']);
+        self::assertNotNull($delivery['published_at']);
+        self::assertNull($delivery['locked_until']);
+        self::assertNull($delivery['lock_owner']);
+
+        $stored = $this->fetchEvent($event->getId());
+        self::assertSame(OutboxRepository::STATUS_PUBLISHED, $stored['status']);
+        self::assertNotNull($stored['published_at']);
+    }
+
+    public function testRescheduledDeliveryIsClaimableOnlyOnceItIsDueAgain(): void
+    {
+        $event = $this->appendEvent();
+        $rows  = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+
+        $this->repository->rescheduleDelivery(
+            (string) $rows[0]['delivery_id'],
+            $event->getId(),
+            1,
+            new \DateTimeImmutable('+5 minutes'),
+            'HTTP 503',
+        );
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_FAILED, $delivery['status']);
+        self::assertSame(1, (int) $delivery['attempts']);
+        self::assertSame('HTTP 503', $delivery['last_error']);
+        self::assertNull($delivery['locked_until']);
+
+        $stored = $this->fetchEvent($event->getId());
+        self::assertSame(OutboxRepository::STATUS_FAILED, $stored['status']);
+        self::assertSame('HTTP 503', $stored['last_error']);
+
+        self::assertSame([], $this->repository->claimDeliveryBatch(10, 'worker-a', 60));
+
+        $this->updateDelivery($event->getId(), ['available_at' => self::storageTime('-1 second')]);
+
+        $reclaimed = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        self::assertCount(1, $reclaimed);
+        self::assertSame(1, (int) $reclaimed[0]['delivery_attempts']);
+    }
+
+    public function testDeadDeliveryIsNeverClaimedAndMarksTheEventDead(): void
+    {
+        $event = $this->appendEvent();
+        $rows  = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+
+        $this->repository->markDeliveryDead((string) $rows[0]['delivery_id'], $event->getId(), 3, 'HTTP 400');
+
+        $delivery = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_DEAD, $delivery['status']);
+        self::assertSame(3, (int) $delivery['attempts']);
+        self::assertSame(OutboxRepository::STATUS_DEAD, $this->fetchEvent($event->getId())['status']);
+        self::assertSame([], $this->repository->claimDeliveryBatch(10, 'worker-a', 60));
+    }
+
+    public function testEventStaysFailedWhileOneOfItsDeliveriesIsStillFailing(): void
+    {
+        $event = $this->appendEvent(['erp', 'crm']);
+        $rows  = array_column($this->repository->claimDeliveryBatch(10, 'worker-a', 60), 'delivery_id', 'target_key');
+
+        $this->repository->markDeliveryPublished((string) $rows['erp'], $event->getId());
+        $this->repository->rescheduleDelivery((string) $rows['crm'], $event->getId(), 1, new \DateTimeImmutable('+5 minutes'), 'timeout');
+
+        self::assertSame(OutboxRepository::STATUS_FAILED, $this->fetchEvent($event->getId())['status']);
+    }
+
+    public function testExpiredProcessingLockIsResetToPending(): void
+    {
+        $event = $this->appendEvent(['erp', 'crm']);
+        $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $this->updateDelivery($event->getId(), ['locked_until' => self::storageTime('-1 second')]);
+
+        self::assertSame(1, $this->repository->resetExpiredProcessingLocks());
+
+        $expired = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_PENDING, $expired['status']);
+        self::assertNull($expired['lock_owner']);
+        self::assertSame(OutboxRepository::STATUS_PROCESSING, $this->fetchDelivery($event->getId(), 'crm')['status']);
+    }
+
+    public function testStatusCountsGroupEventsByStatus(): void
+    {
+        $published = $this->appendEvent();
+        $rows      = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $this->repository->markDeliveryPublished((string) $rows[0]['delivery_id'], $published->getId());
+        $this->appendEvent();
+        $this->appendEvent();
+
+        $counts = $this->repository->getStatusCounts();
+
+        self::assertSame(2, $counts[OutboxRepository::STATUS_PENDING]);
+        self::assertSame(1, $counts[OutboxRepository::STATUS_PUBLISHED]);
+        self::assertSame(0, $counts[OutboxRepository::STATUS_DEAD]);
+    }
+}

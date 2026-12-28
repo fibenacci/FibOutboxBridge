@@ -22,6 +22,8 @@ class OutboxRepository
     public const STATUS_FAILED     = 'failed';
     public const STATUS_DEAD       = 'dead';
 
+    public const LOCK_EXPIRED_ERROR = 'The lock expired before the delivery reported a result.';
+
     private ?bool $deliveryHasDestinationIdColumn = null;
 
     public function __construct(
@@ -223,6 +225,77 @@ class OutboxRepository
         }
 
         return $updated;
+    }
+
+    /**
+     * Counts a lock that expired without a result as a failed attempt: the delivery is due again at once,
+     * or dead when that was its last attempt. A delivery that kills its worker therefore cannot loop forever.
+     *
+     * @return array{released: int, dead: list<array<string, mixed>>}
+     */
+    public function releaseExpiredLocks(int $maxAttempts): array
+    {
+        $now = (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT);
+
+        $candidates = $this->connection->fetchAllAssociative(<<<SQL
+                SELECT `id`, `event_id`, `attempts`
+                FROM `fib_outbox_delivery`
+                WHERE `status` = :processing
+                  AND `locked_until` IS NOT NULL
+                  AND `locked_until` < :now
+            SQL, [
+            'processing' => self::STATUS_PROCESSING,
+            'now'        => $now,
+        ]);
+
+        $released = 0;
+        $deadIds  = [];
+
+        foreach ($candidates as $candidate) {
+            $deliveryId = (string) $candidate['id'];
+            $attempts   = ((int) $candidate['attempts']) + 1;
+            $isDead     = $attempts >= $maxAttempts;
+
+            // Conditional on the expired lock, so a delivery another worker released and claimed meanwhile is left alone.
+            $updated = $this->connection->executeStatement(<<<SQL
+                    UPDATE `fib_outbox_delivery`
+                    SET
+                        `status` = :status,
+                        `attempts` = :attempts,
+                        `available_at` = :now,
+                        `locked_until` = NULL,
+                        `lock_owner` = NULL,
+                        `last_error` = :lastError,
+                        `updated_at` = :now
+                    WHERE `id` = :id
+                      AND `status` = :processing
+                      AND `locked_until` IS NOT NULL
+                      AND `locked_until` < :now
+                SQL, [
+                'status'     => $isDead ? self::STATUS_DEAD : self::STATUS_FAILED,
+                'attempts'   => $attempts,
+                'now'        => $now,
+                'lastError'  => self::LOCK_EXPIRED_ERROR,
+                'id'         => $deliveryId,
+                'processing' => self::STATUS_PROCESSING,
+            ]);
+
+            if ($updated !== 1) {
+                continue;
+            }
+
+            ++$released;
+            $this->syncEventStatus((string) $candidate['event_id']);
+
+            if ($isDead) {
+                $deadIds[] = $deliveryId;
+            }
+        }
+
+        return [
+            'released' => $released,
+            'dead'     => $this->fetchDeliveryRowsByIds($deadIds),
+        ];
     }
 
     public function requeueDead(int $limit = 100, ?string $eventName = null): int
@@ -614,6 +687,20 @@ class OutboxRepository
 
         if ($claimedIds === []) {
             return [];
+        }
+
+        $eventIds = $this->connection->fetchFirstColumn(<<<SQL
+                SELECT DISTINCT `event_id`
+                FROM `fib_outbox_delivery`
+                WHERE `id` IN (:ids)
+            SQL, [
+            'ids' => $claimedIds,
+        ], [
+            'ids' => ArrayParameterType::STRING,
+        ]);
+
+        foreach ($eventIds as $eventId) {
+            $this->syncEventStatus((string) $eventId);
         }
 
         return $this->fetchDeliveryRowsByIds($claimedIds);
