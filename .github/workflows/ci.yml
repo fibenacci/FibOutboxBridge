@@ -1,0 +1,59 @@
+name: CI
+
+on:
+    pull_request:
+    push:
+        branches:
+            - master
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    code-style:
+        name: Code style
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Build the PHP image
+              run: docker compose build php
+            - name: Install dependencies
+              run: docker compose run --rm php composer install --no-progress
+            - name: php-cs-fixer
+              run: docker compose run --rm php vendor/bin/php-cs-fixer fix --config=php-cs-fixer.dist.php --dry-run --diff --allow-risky=yes
+
+    shopware:
+        name: Shopware ${{ matrix.shopware }}
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                shopware:
+                    - '~6.6.10'
+                    - '~6.7.0'
+        env:
+            SHOPWARE_VERSION: ${{ matrix.shopware }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Build the PHP image
+              run: docker compose build php
+            - name: Resolve dependencies for this Shopware version
+              run: |
+                  rm composer.lock
+                  docker compose run --rm php composer update --with "shopware/core:${SHOPWARE_VERSION}" --no-progress
+            - name: Installed Shopware version
+              run: docker compose run --rm php composer show shopware/core --format=json
+            - name: PHPStan
+              run: docker compose run --rm php vendor/bin/phpstan analyse -c phpstan.neon.dist --memory-limit=1G --no-progress
+            - name: PHPUnit
+              run: docker compose run --rm php vendor/bin/phpunit
