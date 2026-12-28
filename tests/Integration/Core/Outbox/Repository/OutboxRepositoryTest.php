@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Tests\Integration\Core\Outbox\Repository;
 
+use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Repository\OutboxRepository;
 use Fib\OutboxBridge\Tests\Integration\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -33,6 +34,76 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         $this->appendEvent([]);
 
         self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event`'));
+    }
+
+    public function testEventWithAKnownDedupeKeyIsStoredOnce(): void
+    {
+        $first = $this->appendEvent(dedupeKey: 'google_ads.paid_order:order-1');
+
+        $duplicate = DomainEvent::create('checkout.order.placed', 'order', 'order-1', ['orderId' => 'order-1'], dedupeKey: 'google_ads.paid_order:order-1');
+        $stored    = $this->repository->appendWithDestinations($duplicate, [['id' => md5('crm'), 'key' => 'crm', 'type' => 'recording', 'config' => []]]);
+
+        self::assertFalse($stored);
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event`'));
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_delivery`'));
+        self::assertSame('google_ads.paid_order:order-1', $this->fetchEvent($first->getId())['dedupe_key']);
+    }
+
+    public function testEventsWithDifferentOrNoDedupeKeysAreAllStored(): void
+    {
+        $this->appendEvent(dedupeKey: 'google_ads.paid_order:order-1');
+        $this->appendEvent(dedupeKey: 'google_ads.paid_order:order-2');
+        $this->appendEvent();
+        $this->appendEvent();
+
+        self::assertSame(4, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event`'));
+    }
+
+    public function testStoringAnEventReportsWhetherItWasStored(): void
+    {
+        $event = DomainEvent::create('checkout.order.placed', 'order', 'order-1', []);
+
+        self::assertFalse($this->repository->appendWithDestinations($event, []));
+        self::assertTrue($this->repository->appendWithDestinations($event, [['id' => md5('erp'), 'key' => 'erp', 'type' => 'recording', 'config' => []]]));
+    }
+
+    public function testRouteBasedAppendSkipsAnEventWithAKnownDedupeKey(): void
+    {
+        $stored = $this->repository->appendMany([
+            DomainEvent::create('product.stock.changed', 'product', 'p-1', [], dedupeKey: 'stock:p-1:42'),
+            DomainEvent::create('product.stock.changed', 'product', 'p-1', [], dedupeKey: 'stock:p-1:42'),
+            DomainEvent::create('product.stock.changed', 'product', 'p-2', [], dedupeKey: 'stock:p-2:7'),
+        ]);
+
+        self::assertSame(2, $stored);
+        self::assertSame(2, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event`'));
+    }
+
+    public function testEventIsNotStoredWhenOneOfItsDeliveriesCannotBeStored(): void
+    {
+        $event = DomainEvent::create('checkout.order.placed', 'order', 'order-1', [], dedupeKey: 'order-1');
+
+        try {
+            $this->repository->appendWithDestinations($event, [
+                ['id' => md5('erp'), 'key' => 'erp', 'type' => 'recording', 'config' => []],
+                ['id' => md5('long'), 'key' => str_repeat('k', 101), 'type' => 'recording', 'config' => []],
+            ]);
+            self::fail('A target key longer than the column was stored.');
+        } catch (\Doctrine\DBAL\Exception) {
+        }
+
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event`'));
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_delivery`'));
+        self::assertTrue($this->repository->appendWithDestinations($event, [['id' => md5('erp'), 'key' => 'erp', 'type' => 'recording', 'config' => []]]));
+    }
+
+    public function testDuplicateEventIdWithoutADedupeKeyIsStillAnError(): void
+    {
+        $event = $this->appendEvent();
+
+        $this->expectException(\Doctrine\DBAL\Exception\UniqueConstraintViolationException::class);
+
+        $this->repository->appendWithDestinations($event, [['id' => md5('erp'), 'key' => 'erp', 'type' => 'recording', 'config' => []]]);
     }
 
     public function testClaimLocksADueDeliveryAndReturnsItWithItsEvent(): void

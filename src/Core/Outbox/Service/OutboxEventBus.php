@@ -36,13 +36,15 @@ class OutboxEventBus
         string $aggregateId,
         array $payload,
         ?array $meta = null,
+        ?string $dedupeKey = null,
     ): DomainEvent {
         $event = DomainEvent::create(
             $eventName,
             $aggregateType,
             $aggregateId,
             $payload,
-            $meta
+            $meta,
+            dedupeKey: $dedupeKey,
         );
 
         $this->record($event);

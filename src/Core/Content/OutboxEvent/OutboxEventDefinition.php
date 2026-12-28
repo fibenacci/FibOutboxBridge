@@ -43,6 +43,7 @@ class OutboxEventDefinition extends EntityDefinition
             (new StringField('event_name', 'eventName', 191))->addFlags(new ApiAware(), new Required()),
             (new StringField('aggregate_type', 'aggregateType', 100))->addFlags(new ApiAware(), new Required()),
             (new StringField('aggregate_id', 'aggregateId', 100))->addFlags(new ApiAware(), new Required()),
+            (new StringField('dedupe_key', 'dedupeKey', 191))->addFlags(new ApiAware()),
             (new JsonField('payload', 'payload'))->addFlags(new ApiAware(), new Required()),
             (new JsonField('meta', 'meta'))->addFlags(new ApiAware()),
             (new DateTimeField('occurred_at', 'occurredAt'))->addFlags(new ApiAware(), new Required()),
