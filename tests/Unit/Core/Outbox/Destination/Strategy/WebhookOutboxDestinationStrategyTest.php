@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fib\OutboxBridge\Tests\Unit\Core\Outbox\Destination\Strategy;
+
+use Fib\OutboxBridge\Core\Outbox\Destination\Strategy\WebhookOutboxDestinationStrategy;
+use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(WebhookOutboxDestinationStrategy::class)]
+final class WebhookOutboxDestinationStrategyTest extends TestCase
+{
+    private const CONTEXT = ['id' => 'destination-1', 'key' => 'erp', 'deliveryId' => 'delivery-1'];
+
+    /**
+     * @var list<array{request: Request}>
+     */
+    private array $history = [];
+
+    public function testEventIsPostedAsJsonWithTheOutboxHeaders(): void
+    {
+        $event = $this->createEvent();
+
+        $this->createStrategy(new Response(204))->publish($event, self::CONTEXT, [
+            'url'     => 'https://erp.example.test/hook',
+            'headers' => ['X-Api-Key' => 'k'],
+        ]);
+
+        self::assertCount(1, $this->history);
+        $request = $this->history[0]['request'];
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('https://erp.example.test/hook', (string) $request->getUri());
+        self::assertSame($event->getId(), $request->getHeaderLine('X-Event-Id'));
+        self::assertSame('checkout.order.placed', $request->getHeaderLine('X-Event-Name'));
+        self::assertSame('destination-1', $request->getHeaderLine('X-Outbox-Destination-Id'));
+        self::assertSame('erp', $request->getHeaderLine('X-Outbox-Destination-Key'));
+        self::assertSame('delivery-1', $request->getHeaderLine('X-Outbox-Delivery-Id'));
+        self::assertSame('k', $request->getHeaderLine('X-Api-Key'));
+        self::assertSame($event->toArray(), json_decode((string) $request->getBody(), true));
+    }
+
+    public function testDeliveryIdHeaderIsLeftOutWhenThereIsNoDelivery(): void
+    {
+        $this->createStrategy(new Response(200))->publish(
+            $this->createEvent(),
+            ['id'  => 'destination-1', 'key' => 'erp', 'deliveryId' => ''],
+            ['url' => 'https://erp.example.test/hook'],
+        );
+
+        self::assertFalse($this->history[0]['request']->hasHeader('X-Outbox-Delivery-Id'));
+    }
+
+    public function testConnectionFailureIsRetryable(): void
+    {
+        $failure = new ConnectException('Connection refused', new Request('POST', 'https://erp.example.test/hook'));
+
+        try {
+            $this->createStrategy($failure)->publish($this->createEvent(), self::CONTEXT, ['url' => 'https://erp.example.test/hook']);
+            self::fail('The strategy swallowed a connection failure.');
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('Connection refused', $exception->getMessage());
+        }
+    }
+
+    public function testMissingUrlIsRejectedBeforeAnyRequest(): void
+    {
+        $strategy = $this->createStrategy(new Response(200));
+
+        try {
+            $strategy->publish($this->createEvent(), self::CONTEXT, []);
+            self::fail('The strategy accepted a config without a URL.');
+        } catch (\RuntimeException) {
+            self::assertSame([], $this->history);
+        }
+    }
+
+    private function createStrategy(Response|\Throwable $answer): WebhookOutboxDestinationStrategy
+    {
+        $stack = HandlerStack::create(new MockHandler([$answer]));
+        $stack->push(Middleware::history($this->history));
+
+        return new WebhookOutboxDestinationStrategy(new Client(['handler' => $stack, 'allow_redirects' => false]));
+    }
+
+    private function createEvent(): DomainEvent
+    {
+        return DomainEvent::create('checkout.order.placed', 'order', 'order-1', ['orderId' => 'order-1']);
+    }
+}

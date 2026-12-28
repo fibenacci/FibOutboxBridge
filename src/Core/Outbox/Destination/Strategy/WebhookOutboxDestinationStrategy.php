@@ -58,7 +58,7 @@ class WebhookOutboxDestinationStrategy implements OutboxDestinationStrategyInter
             'X-Outbox-Destination-Key' => $context['key'],
         ];
 
-        if (empty($context['deliveryId'])) {
+        if (!empty($context['deliveryId'])) {
             $headers['X-Outbox-Delivery-Id'] = $context['deliveryId'];
         }
 
