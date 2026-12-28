@@ -13,50 +13,78 @@
       "navigation": "Outbox bridge"
     },
     "list": {
-      "title": "Outbox events",
+      "title": "Outbox",
+      "gridTitle": "Events",
       "actions": {
-        "dispatchBatch": "Dispatch batch",
-        "resetStuck": "Reset stuck",
-        "requeueDead": "Replay dead",
+        "dispatchBatch": "Deliver now",
+        "more": "More actions",
+        "resetStuck": "Release stuck deliveries",
+        "requeueDead": "Send failed deliveries again",
         "refresh": "Refresh",
-        "clearFilters": "Clear filters",
-        "routing": "Routing"
+        "routing": "Destinations"
       },
-      "filters": {
-        "title": "Filters",
-        "search": "Search",
-        "allStatuses": "All statuses"
+      "help": {
+        "dispatch": "Delivers the waiting events now instead of waiting for the next scheduled run."
+      },
+      "confirm": {
+        "resetStuck": {
+          "title": "Release stuck deliveries?",
+          "text": "Deliveries that have been in progress for too long are put back in the queue and delivered again. Use this when a worker has crashed."
+        },
+        "requeueDead": {
+          "title": "Send failed deliveries again?",
+          "text": "Deliveries that failed for good are put back in the queue with a fresh set of attempts. Fix the cause first, otherwise they will fail again."
+        }
       },
       "summary": {
-        "title": "Queue summary",
-        "pending": "Pending",
-        "processing": "Processing",
-        "failed": "Failed",
-        "published": "Published",
-        "dead": "Dead",
-        "lag": "Oldest pending lag"
+        "title": "Overview",
+        "pending": "Waiting",
+        "processing": "In progress",
+        "failed": "Will be retried",
+        "dead": "Failed for good",
+        "published": "Delivered",
+        "lag": "Oldest waiting event",
+        "lagNone": "none",
+        "lagSeconds": "{count} s ago",
+        "lagMinutes": "{count} min ago",
+        "lagHours": "{count} h ago"
+      },
+      "status": {
+        "pending": "Waiting",
+        "processing": "In progress",
+        "failed": "Will be retried",
+        "dead": "Failed",
+        "published": "Delivered"
       },
       "columns": {
         "status": "Status",
         "eventName": "Event",
-        "aggregateType": "Aggregate type",
-        "aggregateId": "Aggregate ID",
+        "aggregateId": "Subject",
         "attempts": "Attempts",
-        "occurredAt": "Occurred at",
-        "availableAt": "Available at",
-        "publishedAt": "Published at",
-        "lockOwner": "Lock owner",
+        "occurredAt": "Created",
+        "availableAt": "Next attempt",
         "lastError": "Last error"
       },
+      "filters": {
+        "eventName": "Event",
+        "aggregateType": "Subject type",
+        "aggregateId": "Subject ID"
+      },
+      "empty": {
+        "title": "No events yet",
+        "text": "Events appear here as soon as the shop records one for a destination.",
+        "filteredTitle": "No events match the filters",
+        "filteredText": "Change or reset the filters in the sidebar."
+      },
       "notifications": {
-        "loadError": "Outbox events could not be loaded.",
-        "summaryError": "Outbox summary could not be loaded.",
-        "dispatchSuccess": "Dispatch finished. Claimed: {claimed}, published: {published}, retried: {retried}, dead: {dead}.",
-        "dispatchError": "Dispatch batch failed.",
-        "resetStuckSuccess": "Reset stuck events: {count}.",
-        "resetStuckError": "Reset stuck failed.",
-        "requeueDeadSuccess": "Requeued dead events: {count}.",
-        "requeueDeadError": "Replay dead failed."
+        "loadError": "The events could not be loaded.",
+        "summaryError": "The overview could not be loaded.",
+        "dispatchSuccess": "Delivered: {published}. Will be retried: {retried}. Failed for good: {dead}.",
+        "dispatchError": "The delivery run failed.",
+        "resetStuckSuccess": "Released deliveries: {count}.",
+        "resetStuckError": "The stuck deliveries could not be released.",
+        "requeueDeadSuccess": "Deliveries queued again: {count}.",
+        "requeueDeadError": "The failed deliveries could not be queued again."
       }
     },
     "routing": {

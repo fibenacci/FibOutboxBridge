@@ -13,50 +13,78 @@
       "navigation": "Outbox Bridge"
     },
     "list": {
-      "title": "Outbox Events",
+      "title": "Outbox",
+      "gridTitle": "Events",
       "actions": {
-        "dispatchBatch": "Batch dispatchen",
-        "resetStuck": "Stuck zurücksetzen",
-        "requeueDead": "Dead replayen",
+        "dispatchBatch": "Jetzt zustellen",
+        "more": "Weitere Aktionen",
+        "resetStuck": "Hängende Zustellungen freigeben",
+        "requeueDead": "Gescheiterte erneut senden",
         "refresh": "Aktualisieren",
-        "clearFilters": "Filter zurücksetzen",
-        "routing": "Routing"
+        "routing": "Ziele"
       },
-      "filters": {
-        "title": "Filter",
-        "search": "Suche",
-        "allStatuses": "Alle Status"
+      "help": {
+        "dispatch": "Stellt die wartenden Events sofort zu, statt auf den nächsten geplanten Lauf zu warten."
+      },
+      "confirm": {
+        "resetStuck": {
+          "title": "Hängende Zustellungen freigeben?",
+          "text": "Zustellungen, die zu lange in Arbeit sind, kommen zurück in die Warteschlange und werden erneut zugestellt. Sinnvoll, wenn ein Worker abgestürzt ist."
+        },
+        "requeueDead": {
+          "title": "Gescheiterte Zustellungen erneut senden?",
+          "text": "Endgültig gescheiterte Zustellungen kommen mit neuen Versuchen zurück in die Warteschlange. Behebe vorher die Ursache, sonst scheitern sie erneut."
+        }
       },
       "summary": {
-        "title": "Queue Übersicht",
-        "pending": "Pending",
-        "processing": "Processing",
-        "failed": "Failed",
-        "published": "Published",
-        "dead": "Dead",
-        "lag": "Ältestes Pending-Lag"
+        "title": "Übersicht",
+        "pending": "Wartend",
+        "processing": "In Zustellung",
+        "failed": "Wird wiederholt",
+        "dead": "Endgültig gescheitert",
+        "published": "Zugestellt",
+        "lag": "Ältestes wartendes Event",
+        "lagNone": "keines",
+        "lagSeconds": "vor {count} s",
+        "lagMinutes": "vor {count} min",
+        "lagHours": "vor {count} h"
+      },
+      "status": {
+        "pending": "Wartet",
+        "processing": "In Zustellung",
+        "failed": "Wird wiederholt",
+        "dead": "Gescheitert",
+        "published": "Zugestellt"
       },
       "columns": {
         "status": "Status",
         "eventName": "Event",
-        "aggregateType": "Aggregate Typ",
-        "aggregateId": "Aggregate ID",
+        "aggregateId": "Bezug",
         "attempts": "Versuche",
-        "occurredAt": "Occurred at",
-        "availableAt": "Available at",
-        "publishedAt": "Published at",
-        "lockOwner": "Lock Owner",
+        "occurredAt": "Erstellt",
+        "availableAt": "Nächster Versuch",
         "lastError": "Letzter Fehler"
       },
+      "filters": {
+        "eventName": "Event",
+        "aggregateType": "Bezugstyp",
+        "aggregateId": "Bezugs-ID"
+      },
+      "empty": {
+        "title": "Noch keine Events",
+        "text": "Events erscheinen hier, sobald der Shop eines für ein Ziel aufzeichnet.",
+        "filteredTitle": "Kein Event passt zu den Filtern",
+        "filteredText": "Ändere die Filter in der Seitenleiste oder setze sie zurück."
+      },
       "notifications": {
-        "loadError": "Outbox Events konnten nicht geladen werden.",
-        "summaryError": "Outbox Übersicht konnte nicht geladen werden.",
-        "dispatchSuccess": "Dispatch abgeschlossen. Claimed: {claimed}, Published: {published}, Retry: {retried}, Dead: {dead}.",
-        "dispatchError": "Dispatch-Batch fehlgeschlagen.",
-        "resetStuckSuccess": "Stuck Events zurückgesetzt: {count}.",
-        "resetStuckError": "Stuck-Reset fehlgeschlagen.",
-        "requeueDeadSuccess": "Dead Events requeued: {count}.",
-        "requeueDeadError": "Replay dead fehlgeschlagen."
+        "loadError": "Die Events konnten nicht geladen werden.",
+        "summaryError": "Die Übersicht konnte nicht geladen werden.",
+        "dispatchSuccess": "Zugestellt: {published}. Wird wiederholt: {retried}. Endgültig gescheitert: {dead}.",
+        "dispatchError": "Der Zustelllauf ist fehlgeschlagen.",
+        "resetStuckSuccess": "Freigegebene Zustellungen: {count}.",
+        "resetStuckError": "Die hängenden Zustellungen konnten nicht freigegeben werden.",
+        "requeueDeadSuccess": "Erneut eingereihte Zustellungen: {count}.",
+        "requeueDeadError": "Die gescheiterten Zustellungen konnten nicht erneut eingereiht werden."
       }
     },
     "routing": {
