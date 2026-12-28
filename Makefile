@@ -1,0 +1,33 @@
+.DEFAULT_GOAL := help
+RUN := docker compose run --rm php
+
+.PHONY: help build install shell phpstan cs-check cs-fix phpcs test lint
+
+help: ## List the targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-12s %s\n", $$1, $$2}'
+
+build: ## Build the PHP image
+	docker compose build php
+
+install: ## Install the Composer dependencies
+	$(RUN) composer install
+
+shell: ## Open a shell in the PHP container
+	$(RUN) bash
+
+phpstan: ## Run PHPStan
+	$(RUN) vendor/bin/phpstan analyse -c phpstan.neon.dist --memory-limit=1G
+
+cs-check: ## Check the code style without changing files
+	$(RUN) vendor/bin/php-cs-fixer fix --config=php-cs-fixer.dist.php --dry-run --diff --allow-risky=yes
+
+cs-fix: ## Fix the code style
+	$(RUN) vendor/bin/php-cs-fixer fix --config=php-cs-fixer.dist.php --allow-risky=yes
+
+phpcs: ## Run PHP_CodeSniffer
+	$(RUN) vendor/bin/phpcs --standard=phpcs.xml.dist
+
+test: ## Run the unit tests
+	$(RUN) vendor/bin/phpunit
+
+lint: cs-check phpcs phpstan ## Run every static check

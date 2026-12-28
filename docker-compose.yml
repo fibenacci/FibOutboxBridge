@@ -1,0 +1,11 @@
+services:
+    php:
+        build:
+            context: .docker
+        working_dir: /app
+        volumes:
+            - .:/app
+            - composer-cache:/tmp/composer/cache
+
+volumes:
+    composer-cache:
