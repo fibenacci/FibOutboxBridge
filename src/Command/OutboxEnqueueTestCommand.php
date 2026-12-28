@@ -62,7 +62,11 @@ class OutboxEnqueueTestCommand extends Command
             'source' => 'cli',
         ]);
 
-        $this->repository->append($event);
+        if (!$this->repository->append($event)) {
+            $output->writeln(sprintf('not enqueued: no active route matches eventName=%s', $event->getEventName()));
+
+            return self::FAILURE;
+        }
 
         $output->writeln(sprintf('enqueued eventId=%s eventName=%s', $event->getId(), $event->getEventName()));
 

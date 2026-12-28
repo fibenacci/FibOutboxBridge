@@ -67,6 +67,30 @@ abstract class DatabaseTestCase extends TestCase
     }
 
     /**
+     * @param list<string> $targetKeys
+     */
+    protected function addRoute(string $eventPattern, array $targetKeys = ['erp']): void
+    {
+        $now = self::storageTime('now');
+
+        foreach ($targetKeys as $targetKey) {
+            $this->connection->executeStatement(
+                'INSERT IGNORE INTO `fib_outbox_destination` (`id`, `name`, `technical_name`, `type`, `is_active`, `config`, `created_at`)'
+                . ' VALUES (:id, :name, :name, :type, 1, :config, :now)',
+                ['id' => md5($targetKey), 'name' => $targetKey, 'type' => 'recording', 'config' => '{}', 'now' => $now],
+            );
+        }
+
+        $this->connection->insert('fib_outbox_route', [
+            'id'            => md5($eventPattern . implode(',', $targetKeys)),
+            'name'          => $eventPattern,
+            'event_pattern' => $eventPattern,
+            'target_keys'   => json_encode($targetKeys, \JSON_THROW_ON_ERROR),
+            'created_at'    => $now,
+        ]);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function fetchDelivery(string $eventId, string $targetKey = 'erp'): array

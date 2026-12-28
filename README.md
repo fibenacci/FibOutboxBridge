@@ -29,7 +29,8 @@ For “exactly-once behavior,” the consumer needs idempotency (`eventId` dedup
 
 An event may carry a dedupe key (`DomainEvent::create(..., dedupeKey: 'paid-order:' . $orderId)`).
 A second event with the same key stores nothing; `appendWithDestinations()` returns `false` and `appendMany()` skips it.
-Events without a key are never deduplicated. An event and its deliveries are stored in one transaction.
+Events without a key are never deduplicated.
+An event that no active route matches is not stored: `append()` returns `false`, `appendMany()` skips it. An event and its deliveries are stored in one transaction.
 
 ## Target Architecture
 

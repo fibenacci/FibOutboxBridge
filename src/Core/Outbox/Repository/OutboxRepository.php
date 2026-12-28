@@ -33,9 +33,12 @@ class OutboxRepository
     ) {
     }
 
-    public function append(DomainEvent $event): void
+    /**
+     * @return bool false when nothing was stored: no route matches, or an event with the same dedupe key exists
+     */
+    public function append(DomainEvent $event): bool
     {
-        $this->appendMany([$event]);
+        return $this->appendMany([$event]) === 1;
     }
 
     /**
@@ -63,7 +66,7 @@ class OutboxRepository
     /**
      * @param list<DomainEvent> $events
      *
-     * @return int the number of events stored; an event whose dedupe key already exists is skipped
+     * @return int the number of events stored; an event no route matches or whose dedupe key already exists is skipped
      */
     public function appendMany(array $events): int
     {
@@ -71,9 +74,16 @@ class OutboxRepository
         $stored = 0;
 
         foreach ($events as $event) {
-            $isStored = $this->storeUnlessDuplicate($event, function () use ($event, $now): void {
+            $targets = $this->routeResolver->resolveTargetsForEventName($event->getEventName());
+
+            if ($targets === []) {
+                continue;
+            }
+
+            $isStored = $this->storeUnlessDuplicate($event, function () use ($event, $targets, $now): void {
                 $this->insertEvent($event, $now);
-                $this->createDeliveriesForEvent($event, $now);
+                $this->insertDeliveries($event->getId(), $targets, $now);
+                $this->syncEventStatus($event->getId());
             });
 
             if ($isStored) {
@@ -610,6 +620,7 @@ class OutboxRepository
         }
     }
 
+    /** Gives an event stored without deliveries (data from before deliveries existed) its deliveries. */
     private function createDeliveriesForEvent(DomainEvent $event, \DateTimeImmutable $now): void
     {
         $targets = $this->routeResolver->resolveTargetsForEventName($event->getEventName());
