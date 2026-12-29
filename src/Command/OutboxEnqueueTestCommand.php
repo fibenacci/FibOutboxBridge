@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Fib\OutboxBridge\Command;
 
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
-use Fib\OutboxBridge\Core\Outbox\Repository\OutboxRepository;
+use Fib\OutboxBridge\Core\Outbox\Exception\UnknownDestinationException;
+use Fib\OutboxBridge\Core\Outbox\Service\Outbox;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -20,13 +21,19 @@ use Symfony\Component\Console\Output\OutputInterface;
 class OutboxEnqueueTestCommand extends Command
 {
     public function __construct(
-        private readonly OutboxRepository $repository,
+        private readonly Outbox $outbox,
     ) {
         parent::__construct();
     }
 
     protected function configure(): void
     {
+        $this->addArgument(
+            'destination',
+            InputArgument::REQUIRED,
+            'Technical name of the destination'
+        );
+
         $this->addArgument(
             'eventName',
             InputArgument::OPTIONAL,
@@ -62,8 +69,10 @@ class OutboxEnqueueTestCommand extends Command
             'source' => 'cli',
         ]);
 
-        if (!$this->repository->append($event)) {
-            $output->writeln(sprintf('not enqueued: no active route matches eventName=%s', $event->getEventName()));
+        try {
+            $this->outbox->enqueue($event, (string) $input->getArgument('destination'));
+        } catch (UnknownDestinationException $exception) {
+            $output->writeln(sprintf('not enqueued: %s', $exception->getMessage()));
 
             return self::FAILURE;
         }

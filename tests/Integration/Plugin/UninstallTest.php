@@ -35,7 +35,7 @@ final class UninstallTest extends DatabaseTestCase
         $this->uninstall(keepUserData: true);
 
         self::assertSame(
-            ['fib_outbox_delivery', 'fib_outbox_destination', 'fib_outbox_event', 'fib_outbox_route', 'fib_outbox_target'],
+            ['fib_outbox_delivery', 'fib_outbox_destination', 'fib_outbox_event', 'fib_outbox_target'],
             $this->pluginTables(),
         );
         self::assertSame($event->getId(), $this->fetchEvent($event->getId())['id']);

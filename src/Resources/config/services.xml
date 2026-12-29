@@ -41,10 +41,6 @@
             <tag name="shopware.entity.definition"/>
         </service>
 
-        <service id="Fib\OutboxBridge\Core\Content\OutboxRoute\OutboxRouteDefinition">
-            <tag name="shopware.entity.definition"/>
-        </service>
-
         <service id="Fib\OutboxBridge\Core\Outbox\Publisher\OutboxTargetPublisher"/>
         <service id="Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyRegistry">
             <argument type="tagged_iterator" tag="fib_outbox.destination_strategy"/>
@@ -74,8 +70,7 @@
 
         <service id="Fib\OutboxBridge\Core\Outbox\Repository\OutboxRepository"/>
         <service id="Fib\OutboxBridge\Core\Outbox\Config\OutboxSettings"/>
-        <service id="Fib\OutboxBridge\Core\Outbox\Routing\OutboxRouteResolver"/>
-        <service id="Fib\OutboxBridge\Core\Outbox\Service\OutboxEventBus"/>
+        <service id="Fib\OutboxBridge\Core\Outbox\Service\Outbox" public="true"/>
         <service id="Fib\OutboxBridge\Core\Outbox\Service\OutboxDispatcher"/>
 
         <service id="Fib\OutboxBridge\Command\OutboxDispatchCommand">

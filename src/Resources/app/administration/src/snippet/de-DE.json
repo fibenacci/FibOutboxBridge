@@ -123,7 +123,6 @@
       "actions": {
         "refresh": "Aktualisieren",
         "addTarget": "Target hinzufügen",
-        "addRoute": "Route hinzufügen",
         "edit": "Bearbeiten",
         "delete": "Löschen",
         "save": "Speichern",
@@ -163,28 +162,6 @@
         "modal": {
           "createTitle": "Target erstellen",
           "editTitle": "Target bearbeiten"
-        }
-      },
-      "routes": {
-        "title": "Routes",
-        "columns": {
-          "name": "Name",
-          "eventPattern": "Event Pattern",
-          "priority": "Priorität",
-          "targetKeys": "Targets",
-          "isActive": "Status"
-        },
-        "fields": {
-          "name": "Name",
-          "eventPattern": "Event Pattern",
-          "eventPatternHelp": "Wildcard * verwenden, z. B. catalog.product.*",
-          "priority": "Priorität",
-          "isActive": "Aktiv",
-          "targetKeys": "Targets"
-        },
-        "modal": {
-          "createTitle": "Route erstellen",
-          "editTitle": "Route bearbeiten"
         }
       },
       "notifications": {

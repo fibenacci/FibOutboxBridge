@@ -9,13 +9,13 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Repository\OutboxRepository;
-use Fib\OutboxBridge\Core\Outbox\Routing\OutboxRouteResolver;
 use Fib\OutboxBridge\Migration\Migration1769020000CreateOutboxTable;
 use Fib\OutboxBridge\Migration\Migration1769021000CreateOutboxDeliveryTable;
 use Fib\OutboxBridge\Migration\Migration1769022000CreateOutboxRoutingTables;
 use Fib\OutboxBridge\Migration\Migration1769023000CreateOutboxDestinationAndDeliveryReference;
 use Fib\OutboxBridge\Migration\Migration1798470000AddOutboxEventDedupeKey;
 use Fib\OutboxBridge\Migration\Migration1798490000AddOutboxDeliveryResult;
+use Fib\OutboxBridge\Migration\Migration1798500000DropOutboxRouteTable;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Defaults;
 
@@ -27,7 +27,6 @@ abstract class DatabaseTestCase extends TestCase
     private const TABLES = [
         'fib_outbox_delivery',
         'fib_outbox_event',
-        'fib_outbox_route',
         'fib_outbox_destination',
         'fib_outbox_target',
     ];
@@ -46,7 +45,7 @@ abstract class DatabaseTestCase extends TestCase
             $this->connection->executeStatement(sprintf('DELETE FROM `%s`', $table));
         }
 
-        $this->repository = new OutboxRepository($this->connection, new OutboxRouteResolver($this->connection));
+        $this->repository = new OutboxRepository($this->connection);
     }
 
     /**
@@ -67,27 +66,16 @@ abstract class DatabaseTestCase extends TestCase
         return $event;
     }
 
-    /**
-     * @param list<string> $targetKeys
-     */
-    protected function addRoute(string $eventPattern, array $targetKeys = ['erp']): void
+    protected function addDestination(string $technicalName, bool $isActive = true, string $type = 'recording'): void
     {
-        $now = self::storageTime('now');
-
-        foreach ($targetKeys as $targetKey) {
-            $this->connection->executeStatement(
-                'INSERT IGNORE INTO `fib_outbox_destination` (`id`, `name`, `technical_name`, `type`, `is_active`, `config`, `created_at`)'
-                . ' VALUES (:id, :name, :name, :type, 1, :config, :now)',
-                ['id' => md5($targetKey), 'name' => $targetKey, 'type' => 'recording', 'config' => '{}', 'now' => $now],
-            );
-        }
-
-        $this->connection->insert('fib_outbox_route', [
-            'id'            => md5($eventPattern . implode(',', $targetKeys)),
-            'name'          => $eventPattern,
-            'event_pattern' => $eventPattern,
-            'target_keys'   => json_encode($targetKeys, \JSON_THROW_ON_ERROR),
-            'created_at'    => $now,
+        $this->connection->insert('fib_outbox_destination', [
+            'id'             => md5($technicalName),
+            'name'           => $technicalName,
+            'technical_name' => $technicalName,
+            'type'           => $type,
+            'is_active'      => (int) $isActive,
+            'config'         => '{"url":"https://example.test"}',
+            'created_at'     => self::storageTime('now'),
         ]);
     }
 
@@ -159,6 +147,7 @@ abstract class DatabaseTestCase extends TestCase
         (new Migration1769023000CreateOutboxDestinationAndDeliveryReference())->update($connection);
         (new Migration1798470000AddOutboxEventDedupeKey())->update($connection);
         (new Migration1798490000AddOutboxDeliveryResult())->update($connection);
+        (new Migration1798500000DropOutboxRouteTable())->update($connection);
 
         return self::$sharedConnection = $connection;
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Fib\OutboxBridge\Core\Flow\Service;
 
 use Doctrine\DBAL\Connection;
+use Fib\OutboxBridge\Core\Outbox\Flow\OutboxFlowForwardedEvent;
 
 class OutboxDestinationSelector
 {
@@ -127,6 +128,49 @@ class OutboxDestinationSelector
             'type'   => $type,
             'config' => $config,
         ];
+    }
+
+    /**
+     * @return null|array{id: string, key: string, type: string, config: array<string, mixed>}
+     */
+    public function getActiveDestinationByTechnicalName(string $technicalName): ?array
+    {
+        $row = $this->connection->fetchAssociative(<<<'SQL'
+                SELECT `id`, `technical_name`, `type`, `config`
+                FROM `fib_outbox_destination`
+                WHERE `is_active` = 1
+                  AND `technical_name` = :technicalName
+                LIMIT 1
+            SQL, ['technicalName' => $technicalName]);
+
+        if (empty($row)) {
+            return null;
+        }
+
+        return [
+            'id'     => (string) $row['id'],
+            'key'    => (string) $row['technical_name'],
+            'type'   => (string) $row['type'],
+            'config' => $this->decodeJsonConfig($row, 'config'),
+        ];
+    }
+
+    /**
+     * The flow event names the active flow destinations forward to; each becomes a Flow Builder trigger.
+     *
+     * @return list<string>
+     */
+    public function getConfiguredFlowEventNames(): array
+    {
+        $names = [OutboxFlowForwardedEvent::DEFAULT_EVENT_NAME];
+
+        foreach ($this->getActiveDestinationsByType('flow') as $destination) {
+            if (!empty($destination['config']['flowEventName'])) {
+                $names[] = (string) $destination['config']['flowEventName'];
+            }
+        }
+
+        return array_values(array_unique($names));
     }
 
     /**

@@ -38,8 +38,6 @@ class OutboxDispatcher
             $worker = sprintf('outbox-%s', bin2hex(random_bytes(6)));
         }
 
-        $this->repository->seedMissingDeliveries($batchLimit);
-
         $expired = $this->repository->releaseExpiredLocks($this->settings->getMaxAttempts());
 
         foreach ($expired['dead'] as $row) {

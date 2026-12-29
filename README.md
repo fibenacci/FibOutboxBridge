@@ -28,9 +28,28 @@ For “exactly-once behavior,” the consumer needs idempotency (`eventId` dedup
 ## Enqueueing Once
 
 An event may carry a dedupe key (`DomainEvent::create(..., dedupeKey: 'paid-order:' . $orderId)`).
-A second event with the same key stores nothing; `appendWithDestinations()` returns `false` and `appendMany()` skips it.
+A second event with the same key stores nothing; `enqueue()` returns `false`.
 Events without a key are never deduplicated.
-An event that no active route matches is not stored: `append()` returns `false`, `appendMany()` skips it. An event and its deliveries are stored in one transaction.
+An event and its deliveries are stored in one transaction.
+
+## Which Event Goes Where
+
+There are two ways, and no routing table in between:
+
+- **Flow Builder**, for everything Shopware offers as a trigger (order placed, payment paid, customer registered). Add the action "send to outbox destination" to a flow and pick the destination. No code.
+- **Code**, for an event of your own. Name the destinations by their technical name:
+
+```php
+$this->connection->transactional(function (): void {
+    // ... change your data ...
+    $this->outbox->enqueue(
+        DomainEvent::create('acme.stock.changed', 'product', $productId, ['productId' => $productId]),
+        'erp',
+    );
+});
+```
+
+`Outbox::enqueue()` throws `UnknownDestinationException` when a name is not an active destination, and stores nothing then.
 
 ## Target Architecture
 
@@ -65,7 +84,6 @@ Important:
   - `destinationType`
   - `destinationId`
 - No global single webhook anymore
-- Routing via event pattern is no longer the primary enqueue path
 
 ## Destination Strategies (Extensible)
 
@@ -169,8 +187,8 @@ Areas:
 
 Permissions (Settings -> Users & permissions -> Roles, group "Outbox bridge"):
 
-- `fib_outbox.viewer`: read events, destinations and routes
-- `fib_outbox.editor`: manage destinations and routes; dispatch, reset and replay deliveries
+- `fib_outbox.viewer`: read events and destinations
+- `fib_outbox.editor`: manage destinations; dispatch, reset and replay deliveries
 
 No role gets either by default; administrators have full access. Destination configs can hold credential references, so grant `viewer` deliberately.
 
@@ -197,7 +215,7 @@ The instance is a throwaway: it has its own database inside the container.
 
 ## CLI / Operations
 
-- `fib:outbox:enqueue-test`
+- `fib:outbox:enqueue-test <destination>`: store a test event for the destination with that technical name
 - `fib:outbox:dispatch`
 - `fib:outbox:stats`
 - `fib:outbox:reset-stuck`
