@@ -36,7 +36,7 @@ An event and its deliveries are stored in one transaction.
 
 There are two ways, and no routing table in between:
 
-- **Flow Builder**, for everything Shopware offers as a trigger (order placed, payment paid, customer registered). Add the action "send to outbox destination" to a flow and pick the destination. No code.
+- **Flow Builder**, for everything Shopware offers as a trigger (order placed, payment paid, customer registered). Add the action "send to outbox destination" to a flow and pick the destination. No code. The event carries the ids the flow knows (order, customer, sales channel), never the entities, mail data or the context token; a destination loads what it needs when it sends. Switch on "send only once per order or customer" for anything that must not be reported twice, such as a paid order.
 - **Code**, for an event of your own. Name the destinations by their technical name:
 
 ```php

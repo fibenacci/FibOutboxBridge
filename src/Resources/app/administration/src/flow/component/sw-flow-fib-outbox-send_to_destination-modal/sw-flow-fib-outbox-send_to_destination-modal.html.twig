@@ -4,19 +4,18 @@
     @modal-close="onClose"
 >
     <sw-single-select
-        v-model:value="config.destinationType"
-        :label="$tc('fib-outbox-bridge.flow.modal.fields.destinationType')"
-        :options="destinationTypeOptions"
-        :error="error.destinationType"
-    />
-
-    <sw-single-select
         v-model:value="config.destinationId"
         :label="$tc('fib-outbox-bridge.flow.modal.fields.destination')"
         :placeholder="$tc('fib-outbox-bridge.flow.modal.fields.destinationPlaceholder')"
         :options="destinationOptions"
         :disabled="isLoading"
         :error="error.destinationId"
+    />
+
+    <sw-switch-field
+        v-model:value="config.oncePerSubject"
+        :label="$tc('fib-outbox-bridge.flow.modal.fields.oncePerSubject')"
+        :help-text="$tc('fib-outbox-bridge.flow.modal.fields.oncePerSubjectHelp')"
     />
 
     <sw-alert
