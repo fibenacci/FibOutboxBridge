@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Tests\Integration\Core\Outbox\Repository;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Repository\OutboxRepository;
 use Fib\OutboxBridge\Tests\Integration\DatabaseTestCase;
@@ -396,6 +397,70 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         self::assertSame(3, (int) $this->connection->fetchOne(
             "SELECT COUNT(*) FROM `fib_outbox_delivery` WHERE `status` = 'processing' AND `lock_owner` = 'worker-b:1' AND `attempts` = 0",
         ));
+    }
+
+    public function testDeliveriesOfAnEventAreListedWithTheirAnswer(): void
+    {
+        $this->addRoute('checkout.order.*', ['erp', 'crm']);
+        $event = DomainEvent::create('checkout.order.placed', 'order', 'o-1', []);
+        $this->repository->append($event);
+        $other = $this->appendEvent(['bi']);
+
+        $claimed = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $rows    = array_column($claimed, 'delivery_id', 'target_key');
+        $owner   = (string) $claimed[0]['delivery_lock_owner'];
+        $this->repository->markDeliveryPublished((string) $rows['erp'], $event->getId(), $owner, new DeliveryResult(202, 'req-1', ['job' => 7]));
+        $this->repository->markDeliveryDead((string) $rows['crm'], $event->getId(), $owner, 3, 'HTTP 422', 422);
+
+        $deliveries = array_column($this->repository->fetchDeliveriesForEvent($event->getId()), null, 'destinationKey');
+
+        self::assertEqualsCanonicalizing(['crm', 'erp'], array_keys($deliveries));
+        self::assertSame('erp', $deliveries['erp']['destinationName']);
+        self::assertSame(OutboxRepository::STATUS_PUBLISHED, $deliveries['erp']['status']);
+        self::assertSame(202, $deliveries['erp']['httpStatus']);
+        self::assertSame('req-1', $deliveries['erp']['remoteId']);
+        self::assertSame(['job' => 7], $deliveries['erp']['details']);
+        self::assertStringEndsWith('+00:00', (string) $deliveries['erp']['publishedAt']);
+        self::assertSame(OutboxRepository::STATUS_DEAD, $deliveries['crm']['status']);
+        self::assertSame(422, $deliveries['crm']['httpStatus']);
+        self::assertSame('HTTP 422', $deliveries['crm']['lastError']);
+        self::assertSame(3, $deliveries['crm']['attempts']);
+        self::assertCount(1, $this->repository->fetchDeliveriesForEvent($other->getId()));
+    }
+
+    public function testOneDeadDeliveryIsRequeuedWithAFreshSetOfAttempts(): void
+    {
+        $event   = $this->appendEvent(['erp', 'crm']);
+        $claimed = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $rows    = array_column($claimed, 'delivery_id', 'target_key');
+        $owner   = (string) $claimed[0]['delivery_lock_owner'];
+        $this->repository->markDeliveryDead((string) $rows['erp'], $event->getId(), $owner, 3, 'HTTP 400');
+        $this->repository->markDeliveryDead((string) $rows['crm'], $event->getId(), $owner, 3, 'HTTP 400');
+
+        self::assertTrue($this->repository->requeueDelivery((string) $rows['erp']));
+
+        $requeued = $this->fetchDelivery($event->getId());
+        self::assertSame(OutboxRepository::STATUS_PENDING, $requeued['status']);
+        self::assertSame(0, (int) $requeued['attempts']);
+        self::assertNull($requeued['last_error']);
+        self::assertSame(OutboxRepository::STATUS_DEAD, $this->fetchDelivery($event->getId(), 'crm')['status']);
+        self::assertSame(OutboxRepository::STATUS_FAILED, $this->fetchEvent($event->getId())['status']);
+        self::assertCount(1, $this->repository->claimDeliveryBatch(10, 'worker-b', 60));
+    }
+
+    public function testOnlyADeadDeliveryCanBeRequeued(): void
+    {
+        $event     = $this->appendEvent();
+        $pendingId = (string) $this->fetchDelivery($event->getId())['id'];
+
+        self::assertFalse($this->repository->requeueDelivery($pendingId));
+        self::assertFalse($this->repository->requeueDelivery(str_repeat('0', 32)));
+
+        $rows = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);
+        $this->repository->markDeliveryPublished($pendingId, $event->getId(), (string) $rows[0]['delivery_lock_owner']);
+
+        self::assertFalse($this->repository->requeueDelivery($pendingId));
+        self::assertSame(OutboxRepository::STATUS_PUBLISHED, $this->fetchDelivery($event->getId())['status']);
     }
 
     public function testStatusCountsGroupEventsByStatus(): void

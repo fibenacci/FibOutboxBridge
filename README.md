@@ -164,6 +164,7 @@ What the plugin does to keep repeats rare and harmless:
 Areas:
 
 - Event monitoring (filters, status, lag, actions)
+- Event detail: one row per destination with status, attempts, next attempt and the destination's answer; the full error text; "Send again" for a single delivery that failed for good
 - Destination management (dynamic types and type-dependent config fields)
 
 Permissions (Settings -> Users & permissions -> Roles, group "Outbox bridge"):

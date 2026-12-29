@@ -417,6 +417,88 @@ class OutboxRepository
     }
 
     /**
+     * The deliveries of one event with the name of their destination, oldest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function fetchDeliveriesForEvent(string $eventId): array
+    {
+        $rows = $this->connection->fetchAllAssociative(<<<'SQL'
+                SELECT
+                    d.`id`,
+                    d.`target_key`,
+                    dest.`name` AS destination_name,
+                    d.`target_type`,
+                    d.`status`,
+                    d.`attempts`,
+                    d.`available_at`,
+                    d.`published_at`,
+                    d.`http_status`,
+                    d.`remote_id`,
+                    d.`details`,
+                    d.`last_error`,
+                    d.`updated_at`
+                FROM `fib_outbox_delivery` d
+                LEFT JOIN `fib_outbox_destination` dest ON dest.`technical_name` = d.`target_key`
+                WHERE d.`event_id` = :eventId
+                ORDER BY d.`created_at` ASC, d.`id` ASC
+            SQL, ['eventId' => $eventId]);
+
+        return array_map(static fn (array $row): array => [
+            'id'              => (string) $row['id'],
+            'destinationKey'  => (string) $row['target_key'],
+            'destinationName' => $row['destination_name'] ?? null,
+            'destinationType' => (string) $row['target_type'],
+            'status'          => (string) $row['status'],
+            'attempts'        => (int) $row['attempts'],
+            'availableAt'     => self::toIso($row['available_at']),
+            'publishedAt'     => self::toIso($row['published_at']),
+            'httpStatus'      => $row['http_status'] === null ? null : (int) $row['http_status'],
+            'remoteId'        => $row['remote_id'],
+            'details'         => $row['details'] === null ? null : json_decode((string) $row['details'], true),
+            'lastError'       => $row['last_error'],
+            'updatedAt'       => self::toIso($row['updated_at']),
+        ], $rows);
+    }
+
+    /**
+     * Puts one dead delivery back in the queue with a fresh set of attempts.
+     *
+     * @return bool false when the delivery does not exist or is not dead; nothing changes then
+     */
+    public function requeueDelivery(string $deliveryId): bool
+    {
+        $now = (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT);
+
+        $eventId = $this->connection->fetchOne(
+            'SELECT `event_id` FROM `fib_outbox_delivery` WHERE `id` = :id AND `status` = :dead',
+            ['id' => $deliveryId, 'dead' => self::STATUS_DEAD],
+        );
+
+        if ($eventId === false) {
+            return false;
+        }
+
+        $updated = $this->connection->executeStatement(<<<'SQL'
+                UPDATE `fib_outbox_delivery`
+                SET
+                    `status` = :pending,
+                    `attempts` = 0,
+                    `available_at` = :now,
+                    `locked_until` = NULL,
+                    `lock_owner` = NULL,
+                    `last_error` = NULL,
+                    `updated_at` = :now
+                WHERE `id` = :id
+                  AND `status` = :dead
+            SQL, ['pending' => self::STATUS_PENDING, 'dead' => self::STATUS_DEAD, 'now' => $now, 'id' => $deliveryId]);
+
+        $this->syncEventStatus((string) $eventId);
+
+        return $updated === 1;
+    }
+
+    /**
      * @return array<string, int>
      */
     public function getStatusCounts(): array
@@ -525,6 +607,16 @@ class OutboxRepository
         }
 
         return $stored;
+    }
+
+    /** Storage times are UTC without a zone; the API names the zone so a client cannot misread them. */
+    private static function toIso(mixed $storageTime): ?string
+    {
+        if ($storageTime === null || $storageTime === '') {
+            return null;
+        }
+
+        return (new \DateTimeImmutable((string) $storageTime, new \DateTimeZone('UTC')))->format(\DATE_ATOM);
     }
 
     /**

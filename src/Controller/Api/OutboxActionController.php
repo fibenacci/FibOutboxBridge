@@ -10,6 +10,7 @@ use Fib\OutboxBridge\Core\Outbox\Service\OutboxDispatcher;
 use Shopware\Core\Framework\Validation\DataBag\RequestDataBag;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route(defaults: ['_routeScope' => ['api']])]
@@ -71,6 +72,39 @@ class OutboxActionController extends AbstractController
                 'requeued' => $this->repository->requeueDead($limit, $eventName ?: null),
             ],
         ]);
+    }
+
+    #[Route(
+        path: '/api/_action/fib-outbox/event/{eventId}/deliveries',
+        name: 'api.action.fib_outbox.event_deliveries',
+        requirements: ['eventId' => '[0-9a-f]{32}'],
+        defaults: ['_acl' => ['fib_outbox.viewer']],
+        methods: ['GET']
+    )]
+    public function eventDeliveries(string $eventId): JsonResponse
+    {
+        return new JsonResponse([
+            'data' => $this->repository->fetchDeliveriesForEvent($eventId),
+        ]);
+    }
+
+    #[Route(
+        path: '/api/_action/fib-outbox/delivery/{deliveryId}/requeue',
+        name: 'api.action.fib_outbox.requeue_delivery',
+        requirements: ['deliveryId' => '[0-9a-f]{32}'],
+        defaults: ['_acl' => ['fib_outbox.editor']],
+        methods: ['POST']
+    )]
+    public function requeueDelivery(string $deliveryId): Response
+    {
+        if (!$this->repository->requeueDelivery($deliveryId)) {
+            // Only a delivery that failed for good may be sent again; anything else is still on its way or done.
+            return new JsonResponse([
+                'errors' => [['status' => '409', 'code' => 'FIB_OUTBOX__DELIVERY_NOT_DEAD', 'title' => 'Conflict']],
+            ], Response::HTTP_CONFLICT);
+        }
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     #[Route(
