@@ -47,6 +47,7 @@ export function instantiate(definition, overrides = {}) {
     const notifications = [];
     const instance = {
         ...definition.data(),
+        $te: () => false,
         $tc: (key, count, parameters) => (parameters ? `${key} ${JSON.stringify(parameters)}` : key),
         createNotificationSuccess: (notification) => notifications.push({ type: 'success', ...notification }),
         createNotificationError: (notification) => notifications.push({ type: 'error', ...notification }),

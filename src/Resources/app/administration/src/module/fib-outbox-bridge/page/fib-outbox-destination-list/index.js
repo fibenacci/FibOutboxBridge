@@ -53,7 +53,7 @@ Component.register('fib-outbox-destination-list', {
         },
 
         typeOptions() {
-            return this.destinationTypes.map((definition) => ({ value: definition.type, label: definition.label }));
+            return this.destinationTypes.map((definition) => ({ value: definition.type, label: this.typeLabel(definition.type) }));
         },
 
         isEditing() {
@@ -65,7 +65,15 @@ Component.register('fib-outbox-destination-list', {
         },
 
         configFields() {
-            return this.destinationTypes.find((definition) => definition.type === this.draft.type)?.configFields ?? [];
+            const type = this.draft.type;
+            const fields = this.destinationTypes.find((definition) => definition.type === type)?.configFields ?? [];
+            const key = (field, part) => `fib-outbox-bridge.destinationTypes.${type}.fields.${field.name}.${part}`;
+
+            return fields.map((field) => ({
+                ...field,
+                label: this.translated(key(field, 'label'), field.label),
+                placeholder: this.translated(key(field, 'placeholder'), field.placeholder),
+            }));
         },
     },
 
@@ -101,8 +109,15 @@ Component.register('fib-outbox-destination-list', {
             });
         },
 
+        /** A type ships its texts in English; a snippet under destinationTypes replaces them per language. */
+        translated(key, fallback) {
+            return this.$te(key) ? this.$tc(key) : fallback;
+        },
+
         typeLabel(type) {
-            return this.destinationTypes.find((definition) => definition.type === type)?.label ?? type;
+            const label = this.destinationTypes.find((definition) => definition.type === type)?.label ?? type;
+
+            return this.translated(`fib-outbox-bridge.destinationTypes.${type}.label`, label);
         },
 
         openCreateModal() {

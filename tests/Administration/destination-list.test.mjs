@@ -109,3 +109,16 @@ test('a secret field points to the reference fields', () => {
     assert.equal(instance.fieldHelpText({ name: 'api_key' }), 'fib-outbox-bridge.destinations.fields.secretHelp');
     assert.equal(instance.fieldHelpText({ name: 'host', helpText: 'Server name' }), 'Server name');
 });
+
+test('a snippet replaces the English texts a type ships', () => {
+    const snippets = {
+        'fib-outbox-bridge.destinationTypes.sftp.label': 'Dateiablage',
+        'fib-outbox-bridge.destinationTypes.sftp.fields.host.label': 'Server',
+    };
+    const instance = page({ $te: (key) => key in snippets, $tc: (key) => snippets[key] ?? key });
+    instance.draft = { type: 'sftp', config: {} };
+
+    assert.equal(instance.typeLabel('sftp'), 'Dateiablage');
+    assert.deepEqual(instance.typeOptions.map((option) => option.label), ['Webhook', 'Dateiablage']);
+    assert.deepEqual(instance.configFields.map((field) => field.label), ['Server', 'Port', 'Password', 'Passive']);
+});

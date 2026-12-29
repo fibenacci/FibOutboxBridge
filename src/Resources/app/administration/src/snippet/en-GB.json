@@ -117,8 +117,8 @@
     "flow": {
       "actions": {
         "sendToDestination": "Outbox: send to destination",
-        "description": "Type: {type}<br>Destination: {destination}",
-        "descriptionMissing": "Destination is not configured."
+        "description": "Destination: {destination}",
+        "descriptionMissing": "No destination selected."
       },
       "modal": {
         "title": "Outbox destination",
@@ -165,6 +165,78 @@
         "incomplete": "Name, technical name and type are required.",
         "saved": "Destination saved.",
         "saveError": "Destination could not be saved."
+      }
+    },
+    "destinationTypes": {
+      "null": {
+        "label": "Discard (for testing)"
+      },
+      "flow": {
+        "label": "Flow event",
+        "fields": {
+          "flowEventName": {
+            "label": "Flow event name"
+          }
+        }
+      },
+      "messenger": {
+        "fields": {
+          "routingKey": {
+            "label": "Routing key",
+            "placeholder": "Leave empty to use the event name"
+          }
+        }
+      },
+      "webhook": {
+        "fields": {
+          "url": {
+            "label": "Webhook URL"
+          }
+        }
+      },
+      "centrifugo": {
+        "fields": {
+          "apiUrl": {
+            "label": "HTTP API URL"
+          },
+          "apiKey": {
+            "label": "API key (direct, avoid in production)"
+          },
+          "apiKeyRef": {
+            "label": "API key reference (env:... or file:...)"
+          },
+          "channel": {
+            "label": "Channel"
+          }
+        }
+      },
+      "sftp": {
+        "fields": {
+          "username": {
+            "label": "Username"
+          },
+          "password": {
+            "label": "Password (direct, avoid in production)"
+          },
+          "passwordRef": {
+            "label": "Password reference (env:... or file:...)"
+          },
+          "privateKey": {
+            "label": "Private key path (direct, avoid in production)"
+          },
+          "privateKeyRef": {
+            "label": "Private key reference (env:... or file:...)"
+          },
+          "passphrase": {
+            "label": "Private key passphrase (optional)"
+          },
+          "remoteDir": {
+            "label": "Remote directory"
+          },
+          "fileNamePattern": {
+            "label": "Filename pattern"
+          }
+        }
       }
     }
   }

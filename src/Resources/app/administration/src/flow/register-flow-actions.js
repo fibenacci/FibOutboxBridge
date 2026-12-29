@@ -25,17 +25,13 @@ if (flowBuilderService) {
     flowBuilderService.addDescriptionCallbacks({
         'action.fib.outbox.send.to.destination': ({ sequence, translator }) => {
             const config = sequence?.config ?? {};
-            const type = config?.destinationType ?? '';
             const label = config?.destinationLabel ?? config?.destinationTechnicalName ?? config?.destinationId ?? '';
 
-            if (!type || !label) {
+            if (!label) {
                 return translator.$tc('fib-outbox-bridge.flow.actions.descriptionMissing');
             }
 
-            return translator.$tc('fib-outbox-bridge.flow.actions.description', 0, {
-                type,
-                destination: label,
-            });
+            return translator.$tc('fib-outbox-bridge.flow.actions.description', 0, { destination: label });
         },
     });
 }
