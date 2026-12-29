@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2c74f2db47f18050c5dcea3c390e703a",
+    "content-hash": "8d733cbf3fbbf4f55669c70420dbd78d",
     "packages": [
         {
             "name": "brick/math",
