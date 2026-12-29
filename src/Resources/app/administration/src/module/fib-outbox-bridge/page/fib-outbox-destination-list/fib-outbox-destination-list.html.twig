@@ -1,0 +1,177 @@
+<sw-page class="fib-outbox-destination-list">
+    <template #smart-bar-header>
+        <h2>
+            {{ $tc('fib-outbox-bridge.destinations.title') }}
+            <span
+                v-if="!isLoading"
+                class="sw-page__smart-bar-amount"
+            >
+                ({{ destinations.length }})
+            </span>
+        </h2>
+    </template>
+
+    <template #smart-bar-actions>
+        <sw-button
+            class="fib-outbox-destination-list__add"
+            variant="primary"
+            :disabled="!canEdit"
+            @click="openCreateModal"
+        >
+            {{ $tc('fib-outbox-bridge.destinations.actions.add') }}
+        </sw-button>
+    </template>
+
+    <template #content>
+        <div class="fib-outbox-destination-list__content">
+            <sw-entity-listing
+                v-if="isLoading || destinations.length > 0"
+                class="fib-outbox-destination-list__grid"
+                :items="destinations"
+                :repository="destinationRepository"
+                :columns="columns"
+                :is-loading="isLoading"
+                :full-page="true"
+                :show-selection="canEdit"
+                :show-settings="false"
+                :allow-inline-edit="false"
+                :allow-column-edit="false"
+                :allow-view="false"
+                :allow-edit="canEdit"
+                :allow-delete="canEdit"
+                @delete-item-finish="load"
+                @items-delete-finish="load"
+            >
+                <template #column-name="{ item }">
+                    <a
+                        class="fib-outbox-destination-list__name"
+                        role="button"
+                        tabindex="0"
+                        @click="openEditModal(item)"
+                        @keydown.enter="openEditModal(item)"
+                    >
+                        {{ item.name }}
+                    </a>
+                </template>
+
+                <template #column-type="{ item }">
+                    {{ typeLabel(item.type) }}
+                </template>
+
+                <template #column-isActive="{ item }">
+                    <sw-icon
+                        v-if="item.isActive"
+                        class="is--active"
+                        name="regular-checkmark-xs"
+                        small
+                    />
+                    <sw-icon
+                        v-else
+                        class="is--inactive"
+                        name="regular-times-s"
+                        small
+                    />
+                </template>
+
+                <template #detail-action="{ item }">
+                    <sw-context-menu-item
+                        :disabled="!canEdit"
+                        @click="openEditModal(item)"
+                    >
+                        {{ $tc('global.default.edit') }}
+                    </sw-context-menu-item>
+                </template>
+            </sw-entity-listing>
+
+            <sw-empty-state
+                v-else
+                icon="regular-iot-connection"
+                :title="$tc('fib-outbox-bridge.destinations.empty.title')"
+                :subline="$tc('fib-outbox-bridge.destinations.empty.text')"
+            />
+        </div>
+
+        <sw-modal
+            v-if="showModal"
+            class="fib-outbox-destination-list__modal"
+            :title="modalTitle"
+            @modal-close="closeModal"
+        >
+            <sw-text-field
+                v-model:value="draft.name"
+                :label="$tc('fib-outbox-bridge.destinations.fields.name')"
+                required
+            />
+            <sw-text-field
+                v-model:value="draft.technicalName"
+                :label="$tc('fib-outbox-bridge.destinations.fields.technicalName')"
+                :help-text="$tc('fib-outbox-bridge.destinations.fields.technicalNameHelp')"
+                :disabled="isEditing"
+                required
+            />
+            <sw-single-select
+                v-model:value="draft.type"
+                :label="$tc('fib-outbox-bridge.destinations.fields.type')"
+                :options="typeOptions"
+            />
+
+            <template
+                v-for="field in configFields"
+                :key="field.name"
+            >
+                <sw-switch-field
+                    v-if="field.type === 'bool'"
+                    v-model:value="draft.config[field.name]"
+                    :label="field.label"
+                />
+                <sw-textarea-field
+                    v-else-if="field.type === 'textarea'"
+                    v-model:value="draft.config[field.name]"
+                    :label="field.label"
+                    :placeholder="field.placeholder"
+                    :help-text="fieldHelpText(field)"
+                />
+                <sw-text-field
+                    v-else
+                    v-model:value="draft.config[field.name]"
+                    :label="field.label"
+                    :placeholder="field.placeholder"
+                    :help-text="fieldHelpText(field)"
+                />
+            </template>
+
+            <sw-switch-field
+                v-model:value="draft.isActive"
+                :label="$tc('fib-outbox-bridge.destinations.fields.isActive')"
+                :help-text="$tc('fib-outbox-bridge.destinations.fields.isActiveHelp')"
+            />
+
+            <template #modal-footer>
+                <sw-button
+                    size="small"
+                    @click="closeModal"
+                >
+                    {{ $tc('global.default.cancel') }}
+                </sw-button>
+                <sw-button
+                    size="small"
+                    variant="primary"
+                    :is-loading="isSaving"
+                    @click="save"
+                >
+                    {{ $tc('global.default.save') }}
+                </sw-button>
+            </template>
+        </sw-modal>
+    </template>
+
+    <template #sidebar>
+        <sw-sidebar>
+            <sw-sidebar-item
+                icon="regular-undo"
+                :title="$tc('fib-outbox-bridge.destinations.actions.refresh')"
+                @click="load"
+            />
+        </sw-sidebar>
+    </template>
+</sw-page>
