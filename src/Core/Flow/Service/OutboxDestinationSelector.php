@@ -25,27 +25,15 @@ class OutboxDestinationSelector
             return [];
         }
 
-        try {
-            $rows = $this->connection->fetchAllAssociative(<<<SQL
-                    SELECT `id`, `technical_name`, `type`, `config`
-                    FROM `fib_outbox_destination`
-                    WHERE `is_active` = 1
-                      AND `type` = :type
-                    ORDER BY `name` ASC, `id` ASC
-                SQL, [
-                'type' => $normalizedType,
-            ]);
-        } catch (\Throwable) {
-            $rows = $this->connection->fetchAllAssociative(<<<SQL
-                    SELECT `id`, `technical_name`, `type`, `config`
-                    FROM `fib_outbox_target`
-                    WHERE `is_active` = 1
-                      AND `type` = :type
-                    ORDER BY `name` ASC, `id` ASC
-                SQL, [
-                'type' => $normalizedType,
-            ]);
-        }
+        $rows = $this->connection->fetchAllAssociative(<<<'SQL'
+                SELECT `id`, `technical_name`, `type`, `config`
+                FROM `fib_outbox_destination`
+                WHERE `is_active` = 1
+                  AND `type` = :type
+                ORDER BY `name` ASC, `id` ASC
+            SQL, [
+            'type' => $normalizedType,
+        ]);
 
         $destinations = [];
 
@@ -83,27 +71,15 @@ class OutboxDestinationSelector
 
         $normalizedType = (string) $expectedType;
 
-        try {
-            $row = $this->connection->fetchAssociative(<<<SQL
-                    SELECT `id`, `technical_name`, `type`, `config`
-                    FROM `fib_outbox_destination`
-                    WHERE `is_active` = 1
-                      AND LOWER(`id`) = :id
-                    LIMIT 1
-                SQL, [
-                'id' => $normalizedId,
-            ]);
-        } catch (\Throwable) {
-            $row = $this->connection->fetchAssociative(<<<SQL
-                    SELECT `id`, `technical_name`, `type`, `config`
-                    FROM `fib_outbox_target`
-                    WHERE `is_active` = 1
-                      AND LOWER(`id`) = :id
-                    LIMIT 1
-                SQL, [
-                'id' => $normalizedId,
-            ]);
-        }
+        $row = $this->connection->fetchAssociative(<<<'SQL'
+                SELECT `id`, `technical_name`, `type`, `config`
+                FROM `fib_outbox_destination`
+                WHERE `is_active` = 1
+                  AND LOWER(`id`) = :id
+                LIMIT 1
+            SQL, [
+            'id' => $normalizedId,
+        ]);
 
         if (empty($row)) {
             return null;

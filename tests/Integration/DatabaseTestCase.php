@@ -16,6 +16,7 @@ use Fib\OutboxBridge\Migration\Migration1769023000CreateOutboxDestinationAndDeli
 use Fib\OutboxBridge\Migration\Migration1798470000AddOutboxEventDedupeKey;
 use Fib\OutboxBridge\Migration\Migration1798490000AddOutboxDeliveryResult;
 use Fib\OutboxBridge\Migration\Migration1798500000DropOutboxRouteTable;
+use Fib\OutboxBridge\Migration\Migration1798600000DropOutboxTargetTable;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Defaults;
 
@@ -28,7 +29,6 @@ abstract class DatabaseTestCase extends TestCase
         'fib_outbox_delivery',
         'fib_outbox_event',
         'fib_outbox_destination',
-        'fib_outbox_target',
     ];
 
     protected Connection $connection;
@@ -148,6 +148,7 @@ abstract class DatabaseTestCase extends TestCase
         (new Migration1798470000AddOutboxEventDedupeKey())->update($connection);
         (new Migration1798490000AddOutboxDeliveryResult())->update($connection);
         (new Migration1798500000DropOutboxRouteTable())->update($connection);
+        (new Migration1798600000DropOutboxTargetTable())->update($connection);
 
         return self::$sharedConnection = $connection;
     }
