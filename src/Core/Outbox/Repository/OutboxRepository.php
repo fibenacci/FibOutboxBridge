@@ -9,7 +9,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
-use Fib\OutboxBridge\Core\Outbox\Routing\OutboxRouteResolver;
 use Shopware\Core\Defaults;
 use Shopware\Core\Framework\Uuid\Uuid;
 
@@ -30,16 +29,7 @@ class OutboxRepository
 
     public function __construct(
         private readonly Connection $connection,
-        private readonly OutboxRouteResolver $routeResolver,
     ) {
-    }
-
-    /**
-     * @return bool false when nothing was stored: no route matches, or an event with the same dedupe key exists
-     */
-    public function append(DomainEvent $event): bool
-    {
-        return $this->appendMany([$event]) === 1;
     }
 
     /**
@@ -62,37 +52,6 @@ class OutboxRepository
             $this->insertDeliveries($event->getId(), $destinations, $now);
             $this->syncEventStatus($event->getId());
         });
-    }
-
-    /**
-     * @param list<DomainEvent> $events
-     *
-     * @return int the number of events stored; an event no route matches or whose dedupe key already exists is skipped
-     */
-    public function appendMany(array $events): int
-    {
-        $now    = new \DateTimeImmutable();
-        $stored = 0;
-
-        foreach ($events as $event) {
-            $targets = $this->routeResolver->resolveTargetsForEventName($event->getEventName());
-
-            if ($targets === []) {
-                continue;
-            }
-
-            $isStored = $this->storeUnlessDuplicate($event, function () use ($event, $targets, $now): void {
-                $this->insertEvent($event, $now);
-                $this->insertDeliveries($event->getId(), $targets, $now);
-                $this->syncEventStatus($event->getId());
-            });
-
-            if ($isStored) {
-                ++$stored;
-            }
-        }
-
-        return $stored;
     }
 
     /**
@@ -573,43 +532,6 @@ class OutboxRepository
         return max(0, (int) $value);
     }
 
-    public function seedMissingDeliveries(int $limit = 200): int
-    {
-        $limit = max(1, min(5000, $limit));
-
-        $rows = $this->connection->fetchAllAssociative(<<<SQL
-                SELECT e.*
-                FROM `fib_outbox_event` e
-                WHERE e.`status` IN (:statuses)
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM `fib_outbox_delivery` d
-                      WHERE d.`event_id` = e.`id`
-                  )
-                ORDER BY e.`created_at` ASC
-                LIMIT {$limit}
-            SQL, [
-            'statuses' => [self::STATUS_PENDING, self::STATUS_PROCESSING, self::STATUS_FAILED],
-        ], [
-            'statuses' => ArrayParameterType::STRING,
-        ]);
-
-        if ($rows === []) {
-            return 0;
-        }
-
-        $now   = new \DateTimeImmutable();
-        $count = 0;
-
-        foreach ($rows as $row) {
-            $event = DomainEvent::fromOutboxRow($row);
-            $this->createDeliveriesForEvent($event, $now);
-            ++$count;
-        }
-
-        return $count;
-    }
-
     /**
      * Stores the result of a delivery only for the worker that still holds its lock. A worker whose lock expired
      * and went to another one must not overwrite what that one stores.
@@ -747,27 +669,6 @@ class OutboxRepository
                 ]);
             }
         }
-    }
-
-    /** Gives an event stored without deliveries (data from before deliveries existed) its deliveries. */
-    private function createDeliveriesForEvent(DomainEvent $event, \DateTimeImmutable $now): void
-    {
-        $targets = $this->routeResolver->resolveTargetsForEventName($event->getEventName());
-
-        if ($targets === []) {
-            $this->connection->update(self::TABLE, [
-                'status'       => self::STATUS_PUBLISHED,
-                'published_at' => $now->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-                'updated_at'   => $now->format(Defaults::STORAGE_DATE_TIME_FORMAT),
-            ], [
-                'id' => $event->getId(),
-            ]);
-
-            return;
-        }
-
-        $this->insertDeliveries($event->getId(), $targets, $now);
-        $this->syncEventStatus($event->getId());
     }
 
     private function syncEventStatus(string $eventId): void

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Subscriber;
 
+use Fib\OutboxBridge\Core\Flow\Service\OutboxDestinationSelector;
 use Fib\OutboxBridge\Core\Outbox\Flow\OutboxDeliveryResultEvent;
 use Fib\OutboxBridge\Core\Outbox\Flow\OutboxFlowForwardedEvent;
-use Fib\OutboxBridge\Core\Outbox\Routing\OutboxRouteResolver;
 use Shopware\Core\Framework\Event\BusinessEventCollector;
 use Shopware\Core\Framework\Event\BusinessEventCollectorEvent;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -14,7 +14,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 class OutboxFlowBusinessEventSubscriber implements EventSubscriberInterface
 {
     public function __construct(
-        private readonly OutboxRouteResolver $routeResolver,
+        private readonly OutboxDestinationSelector $destinationSelector,
         private readonly BusinessEventCollector $businessEventCollector,
     ) {
     }
@@ -30,7 +30,7 @@ class OutboxFlowBusinessEventSubscriber implements EventSubscriberInterface
     {
         $collection = $event->getCollection();
 
-        foreach ($this->routeResolver->getConfiguredFlowEventNames() as $flowEventName) {
+        foreach ($this->destinationSelector->getConfiguredFlowEventNames() as $flowEventName) {
             $definition = $this->businessEventCollector->define(OutboxFlowForwardedEvent::class, $flowEventName);
 
             if ($definition !== null) {

@@ -68,37 +68,6 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         self::assertTrue($this->repository->appendWithDestinations($event, [['id' => md5('erp'), 'key' => 'erp', 'type' => 'recording', 'config' => []]]));
     }
 
-    public function testRouteBasedAppendStoresNothingForAnEventNoRouteMatches(): void
-    {
-        $this->addRoute('checkout.order.*');
-
-        $stored = $this->repository->appendMany([
-            DomainEvent::create('product.stock.changed', 'product', 'p-1', []),
-            DomainEvent::create('checkout.order.placed', 'order', 'o-1', []),
-        ]);
-
-        self::assertSame(1, $stored);
-        self::assertSame(['checkout.order.placed'], $this->connection->fetchFirstColumn('SELECT `event_name` FROM `fib_outbox_event`'));
-        self::assertSame(0, $this->repository->getStatusCounts()[OutboxRepository::STATUS_PUBLISHED]);
-    }
-
-    public function testAppendReportsWhetherARouteTookTheEvent(): void
-    {
-        $this->addRoute('checkout.order.*');
-
-        self::assertFalse($this->repository->append(DomainEvent::create('product.stock.changed', 'product', 'p-1', [])));
-        self::assertTrue($this->repository->append(DomainEvent::create('checkout.order.placed', 'order', 'o-1', [])));
-    }
-
-    public function testAnUnroutedEventDoesNotUseUpItsDedupeKey(): void
-    {
-        self::assertFalse($this->repository->append(DomainEvent::create('checkout.order.paid', 'order', 'o-1', [], dedupeKey: 'paid:o-1')));
-
-        $this->addRoute('checkout.order.*');
-
-        self::assertTrue($this->repository->append(DomainEvent::create('checkout.order.paid', 'order', 'o-1', [], dedupeKey: 'paid:o-1')));
-    }
-
     public function testEventIsDeadOnceADeliveryIsDeadAndNoneIsStillDue(): void
     {
         $event   = $this->appendEvent(['erp', 'crm']);
@@ -126,20 +95,6 @@ final class OutboxRepositoryTest extends DatabaseTestCase
 
         self::assertNotNull($lag);
         self::assertLessThan(60, $lag);
-    }
-
-    public function testRouteBasedAppendSkipsAnEventWithAKnownDedupeKey(): void
-    {
-        $this->addRoute('product.stock.*');
-
-        $stored = $this->repository->appendMany([
-            DomainEvent::create('product.stock.changed', 'product', 'p-1', [], dedupeKey: 'stock:p-1:42'),
-            DomainEvent::create('product.stock.changed', 'product', 'p-1', [], dedupeKey: 'stock:p-1:42'),
-            DomainEvent::create('product.stock.changed', 'product', 'p-2', [], dedupeKey: 'stock:p-2:7'),
-        ]);
-
-        self::assertSame(2, $stored);
-        self::assertSame(2, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event`'));
     }
 
     public function testEventIsNotStoredWhenOneOfItsDeliveriesCannotBeStored(): void
@@ -401,9 +356,9 @@ final class OutboxRepositoryTest extends DatabaseTestCase
 
     public function testDeliveriesOfAnEventAreListedWithTheirAnswer(): void
     {
-        $this->addRoute('checkout.order.*', ['erp', 'crm']);
-        $event = DomainEvent::create('checkout.order.placed', 'order', 'o-1', []);
-        $this->repository->append($event);
+        $this->addDestination('erp');
+        $this->addDestination('crm');
+        $event = $this->appendEvent(['erp', 'crm']);
         $other = $this->appendEvent(['bi']);
 
         $claimed = $this->repository->claimDeliveryBatch(10, 'worker-a', 60);

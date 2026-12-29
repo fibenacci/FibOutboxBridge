@@ -123,7 +123,6 @@
       "actions": {
         "refresh": "Refresh",
         "addTarget": "Add target",
-        "addRoute": "Add route",
         "edit": "Edit",
         "delete": "Delete",
         "save": "Save",
@@ -163,28 +162,6 @@
         "modal": {
           "createTitle": "Create target",
           "editTitle": "Edit target"
-        }
-      },
-      "routes": {
-        "title": "Routes",
-        "columns": {
-          "name": "Name",
-          "eventPattern": "Event pattern",
-          "priority": "Priority",
-          "targetKeys": "Targets",
-          "isActive": "Status"
-        },
-        "fields": {
-          "name": "Name",
-          "eventPattern": "Event pattern",
-          "eventPatternHelp": "Use * wildcard, e.g. catalog.product.*",
-          "priority": "Priority",
-          "isActive": "Active",
-          "targetKeys": "Targets"
-        },
-        "modal": {
-          "createTitle": "Create route",
-          "editTitle": "Edit route"
         }
       },
       "notifications": {
