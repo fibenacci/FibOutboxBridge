@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Core\Outbox\Destination\Strategy;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
+use Fib\OutboxBridge\Core\Outbox\Destination\Exception\DeliveryFailedException;
 use Fib\OutboxBridge\Core\Outbox\Destination\Exception\PermanentDeliveryException;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyInterface;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
+use Psr\Http\Message\ResponseInterface;
 
 class WebhookOutboxDestinationStrategy implements OutboxDestinationStrategyInterface
 {
@@ -16,6 +19,8 @@ class WebhookOutboxDestinationStrategy implements OutboxDestinationStrategyInter
      * Request Timeout, Too Early and Too Many Requests ask the client to come back later.
      */
     private const RETRYABLE_CLIENT_ERRORS = [408, 425, 429];
+
+    private const REQUEST_ID_HEADERS = ['X-Request-Id', 'Request-Id', 'X-Correlation-Id'];
 
     public function __construct(
         private readonly ClientInterface $httpClient,
@@ -52,7 +57,7 @@ class WebhookOutboxDestinationStrategy implements OutboxDestinationStrategyInter
         }
     }
 
-    public function publish(DomainEvent $event, array $context, array $config): void
+    public function publish(DomainEvent $event, array $context, array $config): DeliveryResult
     {
         $this->validateConfig($config);
 
@@ -93,15 +98,29 @@ class WebhookOutboxDestinationStrategy implements OutboxDestinationStrategyInter
         $status = $response->getStatusCode();
 
         if ($status >= 200 && $status < 300) {
-            return;
+            return new DeliveryResult($status, $this->remoteId($response));
         }
 
         $message = sprintf('Webhook publish failed with HTTP %d.', $status);
 
         if ($status >= 400 && $status < 500 && !\in_array($status, self::RETRYABLE_CLIENT_ERRORS, true)) {
-            throw new PermanentDeliveryException($message);
+            throw new PermanentDeliveryException($message, $status);
         }
 
-        throw new \RuntimeException($message);
+        throw new DeliveryFailedException($message, $status);
+    }
+
+    /** The id the receiver gave the request, under the header names in common use. */
+    private function remoteId(ResponseInterface $response): ?string
+    {
+        foreach (self::REQUEST_ID_HEADERS as $header) {
+            $value = $response->getHeaderLine($header);
+
+            if ($value !== '') {
+                return mb_substr($value, 0, 191);
+            }
+        }
+
+        return null;
     }
 }

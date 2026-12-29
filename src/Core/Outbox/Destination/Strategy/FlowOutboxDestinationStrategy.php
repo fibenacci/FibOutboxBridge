@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Core\Outbox\Destination\Strategy;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyInterface;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Flow\OutboxFlowForwardedEvent;
@@ -45,7 +46,7 @@ class FlowOutboxDestinationStrategy implements OutboxDestinationStrategyInterfac
     {
     }
 
-    public function publish(DomainEvent $event, array $context, array $config): void
+    public function publish(DomainEvent $event, array $context, array $config): DeliveryResult
     {
         $flowEventName = $config['flowEventName'] ?? OutboxFlowForwardedEvent::DEFAULT_EVENT_NAME;
 
@@ -64,5 +65,7 @@ class FlowOutboxDestinationStrategy implements OutboxDestinationStrategyInterfac
         );
 
         $this->eventDispatcher->dispatch($flowEvent, $flowEventName);
+
+        return new DeliveryResult();
     }
 }

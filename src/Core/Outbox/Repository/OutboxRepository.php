@@ -7,6 +7,7 @@ namespace Fib\OutboxBridge\Core\Outbox\Repository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Routing\OutboxRouteResolver;
 use Shopware\Core\Defaults;
@@ -148,13 +149,23 @@ class OutboxRepository
     /**
      * @return bool false when the lock went to another worker meanwhile; nothing is stored then
      */
-    public function markDeliveryPublished(string $deliveryId, string $eventId, string $lockOwner): bool
-    {
+    public function markDeliveryPublished(
+        string $deliveryId,
+        string $eventId,
+        string $lockOwner,
+        ?DeliveryResult $result = null,
+    ): bool {
+        $result ??= new DeliveryResult();
+        $details = $result->details === [] ? null : json_encode($result->details, \JSON_THROW_ON_ERROR);
+
         $now = (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT);
 
         return $this->storeResult($deliveryId, $eventId, $lockOwner, [
             'status'       => self::STATUS_PUBLISHED,
             'published_at' => $now,
+            'http_status'  => $result->httpStatus,
+            'remote_id'    => $result->remoteId,
+            'details'      => $details,
             'locked_until' => null,
             'lock_owner'   => null,
             'last_error'   => null,
@@ -172,12 +183,14 @@ class OutboxRepository
         int $attempts,
         \DateTimeImmutable $availableAt,
         string $errorMessage,
+        ?int $httpStatus = null,
     ): bool {
         $now = (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT);
 
         return $this->storeResult($deliveryId, $eventId, $lockOwner, [
             'status'       => self::STATUS_FAILED,
             'attempts'     => $attempts,
+            'http_status'  => $httpStatus,
             'available_at' => $availableAt->format(Defaults::STORAGE_DATE_TIME_FORMAT),
             'locked_until' => null,
             'lock_owner'   => null,
@@ -195,12 +208,14 @@ class OutboxRepository
         string $lockOwner,
         int $attempts,
         string $errorMessage,
+        ?int $httpStatus = null,
     ): bool {
         $now = (new \DateTimeImmutable())->format(Defaults::STORAGE_DATE_TIME_FORMAT);
 
         return $this->storeResult($deliveryId, $eventId, $lockOwner, [
             'status'       => self::STATUS_DEAD,
             'attempts'     => $attempts,
+            'http_status'  => $httpStatus,
             'locked_until' => null,
             'lock_owner'   => null,
             'last_error'   => mb_substr($errorMessage, 0, 65000),

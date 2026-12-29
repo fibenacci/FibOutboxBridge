@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Core\Outbox\Publisher;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyRegistry;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Security\OutboxCredentialResolverInterface;
@@ -24,7 +25,7 @@ class OutboxTargetPublisher
         DomainEvent $event,
         array $target,
         ?array $deliveryContext = null,
-    ): void {
+    ): DeliveryResult {
         if (empty($target['type'])) {
             throw new \RuntimeException('Outbox delivery has empty destination type.');
         }
@@ -53,6 +54,7 @@ class OutboxTargetPublisher
         $resolvedConfig = $this->credentialResolver->resolveConfig($config);
 
         $strategy->validateConfig($resolvedConfig);
-        $strategy->publish($event, $context, $resolvedConfig);
+
+        return $strategy->publish($event, $context, $resolvedConfig);
     }
 }

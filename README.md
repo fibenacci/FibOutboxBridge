@@ -88,6 +88,8 @@ Built-in types:
 
 ### Add a New Destination
 
+`publish()` returns a `DeliveryResult` with what the destination answered: the HTTP status, the receiver's own id for the request and free delivery details. It is stored with the delivery (`http_status`, `remote_id`, `details`), so a delivery can be traced on the receiving side. Keep payload and personal data out of the details. A failure that had an HTTP answer is thrown as `DeliveryFailedException` (retried) or `PermanentDeliveryException` (not retried), both of which take the status.
+
 1. Implement class: `OutboxDestinationStrategyInterface`
 2. Implement `getType()`, `getLabel()`, `getConfigFields()`, `validateConfig()`, `publish()`
    - throw `PermanentDeliveryException` from `publish()` when repeating cannot succeed (rejected payload, missing permission); any other exception is retried

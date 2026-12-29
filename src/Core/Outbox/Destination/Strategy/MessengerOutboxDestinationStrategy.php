@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Core\Outbox\Destination\Strategy;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyInterface;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Fib\OutboxBridge\Core\Outbox\Message\OutboundDomainEventMessage;
@@ -45,7 +46,7 @@ class MessengerOutboxDestinationStrategy implements OutboxDestinationStrategyInt
     {
     }
 
-    public function publish(DomainEvent $event, array $context, array $config): void
+    public function publish(DomainEvent $event, array $context, array $config): DeliveryResult
     {
         $routingKey = !empty($config['routingKey'])
             ? (string) $config['routingKey']
@@ -69,5 +70,7 @@ class MessengerOutboxDestinationStrategy implements OutboxDestinationStrategyInt
         }
 
         $this->messageBus->dispatch($envelope);
+
+        return new DeliveryResult();
     }
 }

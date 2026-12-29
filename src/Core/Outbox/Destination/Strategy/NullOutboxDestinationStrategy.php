@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Core\Outbox\Destination\Strategy;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyInterface;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use Psr\Log\LoggerInterface;
@@ -34,7 +35,7 @@ class NullOutboxDestinationStrategy implements OutboxDestinationStrategyInterfac
     {
     }
 
-    public function publish(DomainEvent $event, array $context, array $config): void
+    public function publish(DomainEvent $event, array $context, array $config): DeliveryResult
     {
         $this->logger->info('Outbox event dropped by null destination.', [
             'eventId'        => $event->getId(),
@@ -43,5 +44,7 @@ class NullOutboxDestinationStrategy implements OutboxDestinationStrategyInterfac
             'destinationKey' => $context['key'],
             'deliveryId'     => $context['deliveryId'],
         ]);
+
+        return new DeliveryResult();
     }
 }

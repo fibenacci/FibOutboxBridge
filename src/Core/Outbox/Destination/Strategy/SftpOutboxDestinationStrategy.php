@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fib\OutboxBridge\Core\Outbox\Destination\Strategy;
 
+use Fib\OutboxBridge\Core\Outbox\Destination\DeliveryResult;
 use Fib\OutboxBridge\Core\Outbox\Destination\OutboxDestinationStrategyInterface;
 use Fib\OutboxBridge\Core\Outbox\Domain\DomainEvent;
 use League\Flysystem\Filesystem;
@@ -116,7 +117,7 @@ class SftpOutboxDestinationStrategy implements OutboxDestinationStrategyInterfac
         }
     }
 
-    public function publish(DomainEvent $event, array $context, array $config): void
+    public function publish(DomainEvent $event, array $context, array $config): DeliveryResult
     {
         $this->validateConfig($config);
 
@@ -154,6 +155,8 @@ class SftpOutboxDestinationStrategy implements OutboxDestinationStrategyInterfac
         } catch (FilesystemException $e) {
             throw new \RuntimeException(sprintf('Could not write payload to remote SFTP file "%s".', $fileName), 0, $e);
         }
+
+        return new DeliveryResult(details: ['file' => $fileName]);
     }
 
     private function resolveFileName(string $pattern, DomainEvent $event): string
