@@ -21,7 +21,7 @@
         "resetStuck": "Release stuck deliveries",
         "requeueDead": "Send failed deliveries again",
         "refresh": "Refresh",
-        "routing": "Destinations"
+        "destinations": "Destinations"
       },
       "help": {
         "dispatch": "Delivers the waiting events now instead of waiting for the next scheduled run."
@@ -114,71 +114,6 @@
         "requeueError": "The delivery could not be queued again."
       }
     },
-    "routing": {
-      "title": "Outbox routing",
-      "common": {
-        "active": "Active",
-        "inactive": "Inactive"
-      },
-      "actions": {
-        "refresh": "Refresh",
-        "addTarget": "Add target",
-        "edit": "Edit",
-        "delete": "Delete",
-        "save": "Save",
-        "cancel": "Cancel"
-      },
-      "targets": {
-        "title": "Targets",
-        "columns": {
-          "name": "Name",
-          "technicalName": "Technical name",
-          "type": "Type",
-          "isActive": "Status"
-        },
-        "types": {
-          "webhook": "Webhook",
-          "messenger": "Messenger",
-          "flow": "Flow event",
-          "null": "Null"
-        },
-        "fields": {
-          "name": "Name",
-          "technicalName": "Technical name",
-          "technicalNameHelp": "Stable key used by routes, e.g. erp_webhook",
-          "type": "Target type",
-          "isActive": "Active",
-          "secretFieldHelp": "Use env:/file: references for production secrets. Masked values stay unchanged on save.",
-          "webhookUrl": "Webhook URL",
-          "routingKey": "Routing key",
-          "routingKeyPlaceholder": "Uses event name when empty",
-          "flowEventName": "Flow event name",
-          "flowEventNamePlaceholder": "fib.outbox.forwarded"
-        },
-        "security": {
-          "title": "Credential handling",
-          "hint": "Do not store production credentials as plain text. Prefer references like env:OUTBOX_API_KEY or file:/run/secrets/outbox_api_key."
-        },
-        "modal": {
-          "createTitle": "Create target",
-          "editTitle": "Edit target"
-        }
-      },
-      "notifications": {
-        "loadTargetsError": "Targets could not be loaded.",
-        "loadRoutesError": "Routes could not be loaded.",
-        "targetValidationError": "Name and technical name are required.",
-        "targetSavedSuccess": "Target saved.",
-        "targetSaveError": "Target could not be saved.",
-        "targetDeleteSuccess": "Target deleted.",
-        "targetDeleteError": "Target could not be deleted.",
-        "routeValidationError": "Name, event pattern and at least one target are required.",
-        "routeSavedSuccess": "Route saved.",
-        "routeSaveError": "Route could not be saved.",
-        "routeDeleteSuccess": "Route deleted.",
-        "routeDeleteError": "Route could not be deleted."
-      }
-    },
     "flow": {
       "actions": {
         "sendToDestination": "Outbox: send to destination",
@@ -194,6 +129,42 @@
           "oncePerSubjectHelp": "A second run of this flow for the same order, customer or product sends nothing. Use it for things that must not be reported twice, such as a paid order."
         },
         "noDestinations": "There is no active destination yet. Create one under Outbox > Destinations."
+      }
+    },
+    "destinations": {
+      "title": "Destinations",
+      "actions": {
+        "add": "Add destination",
+        "refresh": "Refresh"
+      },
+      "columns": {
+        "name": "Name",
+        "technicalName": "Technical name",
+        "type": "Type",
+        "isActive": "Active"
+      },
+      "empty": {
+        "title": "No destinations yet",
+        "text": "A destination is a system that events are sent to. Create one, then choose it in a Flow Builder action."
+      },
+      "fields": {
+        "name": "Name",
+        "technicalName": "Technical name",
+        "technicalNameHelp": "Stable key used in code and in the event list, e.g. erp_webhook. It cannot be changed later.",
+        "type": "Type",
+        "isActive": "Active",
+        "isActiveHelp": "An inactive destination cannot be chosen and receives nothing.",
+        "secretHelp": "Do not enter production secrets here. Use the matching reference field with env:NAME or file:/path instead."
+      },
+      "modal": {
+        "createTitle": "Add destination",
+        "editTitle": "Edit destination"
+      },
+      "notifications": {
+        "loadError": "Destinations could not be loaded.",
+        "incomplete": "Name, technical name and type are required.",
+        "saved": "Destination saved.",
+        "saveError": "Destination could not be saved."
       }
     }
   }

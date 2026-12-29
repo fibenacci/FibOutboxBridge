@@ -303,7 +303,7 @@ Component.register('fib-outbox-event-list', {
         },
 
         openRouting() {
-            this.$router.push({ name: 'fib.outbox.bridge.routing' });
+            this.$router.push({ name: 'fib.outbox.bridge.destinations' });
         },
 
         formatDate: formatDateTime,

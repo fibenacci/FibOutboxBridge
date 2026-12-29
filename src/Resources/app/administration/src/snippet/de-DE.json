@@ -21,7 +21,7 @@
         "resetStuck": "Hängende Zustellungen freigeben",
         "requeueDead": "Gescheiterte erneut senden",
         "refresh": "Aktualisieren",
-        "routing": "Ziele"
+        "destinations": "Ziele"
       },
       "help": {
         "dispatch": "Stellt die wartenden Events sofort zu, statt auf den nächsten geplanten Lauf zu warten."
@@ -114,71 +114,6 @@
         "requeueError": "Die Zustellung konnte nicht erneut eingereiht werden."
       }
     },
-    "routing": {
-      "title": "Outbox Routing",
-      "common": {
-        "active": "Aktiv",
-        "inactive": "Inaktiv"
-      },
-      "actions": {
-        "refresh": "Aktualisieren",
-        "addTarget": "Target hinzufügen",
-        "edit": "Bearbeiten",
-        "delete": "Löschen",
-        "save": "Speichern",
-        "cancel": "Abbrechen"
-      },
-      "targets": {
-        "title": "Targets",
-        "columns": {
-          "name": "Name",
-          "technicalName": "Technischer Name",
-          "type": "Typ",
-          "isActive": "Status"
-        },
-        "types": {
-          "webhook": "Webhook",
-          "messenger": "Messenger",
-          "flow": "Flow Event",
-          "null": "Null"
-        },
-        "fields": {
-          "name": "Name",
-          "technicalName": "Technischer Name",
-          "technicalNameHelp": "Stabiler Schlüssel für Routes, z. B. erp_webhook",
-          "type": "Target Typ",
-          "isActive": "Aktiv",
-          "secretFieldHelp": "Für produktive Secrets bitte env:/file:-Referenzen nutzen. Maskierte Werte bleiben beim Speichern unverändert.",
-          "webhookUrl": "Webhook URL",
-          "routingKey": "Routing Key",
-          "routingKeyPlaceholder": "Leer = Eventname verwenden",
-          "flowEventName": "Flow Eventname",
-          "flowEventNamePlaceholder": "fib.outbox.forwarded"
-        },
-        "security": {
-          "title": "Credential-Verarbeitung",
-          "hint": "Produktive Zugangsdaten nicht als Klartext speichern. Nutze Referenzen wie env:OUTBOX_API_KEY oder file:/run/secrets/outbox_api_key."
-        },
-        "modal": {
-          "createTitle": "Target erstellen",
-          "editTitle": "Target bearbeiten"
-        }
-      },
-      "notifications": {
-        "loadTargetsError": "Targets konnten nicht geladen werden.",
-        "loadRoutesError": "Routes konnten nicht geladen werden.",
-        "targetValidationError": "Name und technischer Name sind erforderlich.",
-        "targetSavedSuccess": "Target gespeichert.",
-        "targetSaveError": "Target konnte nicht gespeichert werden.",
-        "targetDeleteSuccess": "Target gelöscht.",
-        "targetDeleteError": "Target konnte nicht gelöscht werden.",
-        "routeValidationError": "Name, Event Pattern und mindestens ein Target sind erforderlich.",
-        "routeSavedSuccess": "Route gespeichert.",
-        "routeSaveError": "Route konnte nicht gespeichert werden.",
-        "routeDeleteSuccess": "Route gelöscht.",
-        "routeDeleteError": "Route konnte nicht gelöscht werden."
-      }
-    },
     "flow": {
       "actions": {
         "sendToDestination": "Outbox: an Destination senden",
@@ -194,6 +129,42 @@
           "oncePerSubjectHelp": "Läuft dieser Flow erneut für dieselbe Bestellung, denselben Kunden oder dasselbe Produkt, wird nichts gesendet. Für alles, was nicht doppelt gemeldet werden darf, etwa eine bezahlte Bestellung."
         },
         "noDestinations": "Es gibt noch kein aktives Ziel. Lege eines unter Outbox > Ziele an."
+      }
+    },
+    "destinations": {
+      "title": "Ziele",
+      "actions": {
+        "add": "Ziel hinzufügen",
+        "refresh": "Aktualisieren"
+      },
+      "columns": {
+        "name": "Name",
+        "technicalName": "Technischer Name",
+        "type": "Typ",
+        "isActive": "Aktiv"
+      },
+      "empty": {
+        "title": "Noch keine Ziele",
+        "text": "Ein Ziel ist ein System, an das Events gesendet werden. Lege eines an und wähle es dann in einer Flow-Builder-Aktion aus."
+      },
+      "fields": {
+        "name": "Name",
+        "technicalName": "Technischer Name",
+        "technicalNameHelp": "Fester Schlüssel für Code und Eventliste, z. B. erp_webhook. Er lässt sich später nicht ändern.",
+        "type": "Typ",
+        "isActive": "Aktiv",
+        "isActiveHelp": "Ein inaktives Ziel kann nicht ausgewählt werden und erhält nichts.",
+        "secretHelp": "Trage hier keine produktiven Zugangsdaten ein. Nutze stattdessen das zugehörige Referenzfeld mit env:NAME oder file:/pfad."
+      },
+      "modal": {
+        "createTitle": "Ziel hinzufügen",
+        "editTitle": "Ziel bearbeiten"
+      },
+      "notifications": {
+        "loadError": "Die Ziele konnten nicht geladen werden.",
+        "incomplete": "Name, technischer Name und Typ sind erforderlich.",
+        "saved": "Ziel gespeichert.",
+        "saveError": "Das Ziel konnte nicht gespeichert werden."
       }
     }
   }
