@@ -116,15 +116,15 @@
     },
     "flow": {
       "actions": {
-        "sendToDestination": "Outbox: an Destination senden",
-        "description": "Typ: {type}<br>Destination: {destination}",
-        "descriptionMissing": "Destination ist nicht konfiguriert."
+        "sendToDestination": "Outbox: an Ziel senden",
+        "description": "Ziel: {destination}",
+        "descriptionMissing": "Kein Ziel ausgewählt."
       },
       "modal": {
-        "title": "Outbox-Destination",
+        "title": "Outbox-Ziel",
         "fields": {
-          "destination": "Destination",
-          "destinationPlaceholder": "Destination auswählen",
+          "destination": "Ziel",
+          "destinationPlaceholder": "Ziel auswählen",
           "oncePerSubject": "Nur einmal pro Bestellung oder Kunde senden",
           "oncePerSubjectHelp": "Läuft dieser Flow erneut für dieselbe Bestellung, denselben Kunden oder dasselbe Produkt, wird nichts gesendet. Für alles, was nicht doppelt gemeldet werden darf, etwa eine bezahlte Bestellung."
         },
@@ -165,6 +165,78 @@
         "incomplete": "Name, technischer Name und Typ sind erforderlich.",
         "saved": "Ziel gespeichert.",
         "saveError": "Das Ziel konnte nicht gespeichert werden."
+      }
+    },
+    "destinationTypes": {
+      "null": {
+        "label": "Verwerfen (zum Testen)"
+      },
+      "flow": {
+        "label": "Flow-Event",
+        "fields": {
+          "flowEventName": {
+            "label": "Name des Flow-Events"
+          }
+        }
+      },
+      "messenger": {
+        "fields": {
+          "routingKey": {
+            "label": "Routing-Key",
+            "placeholder": "Leer lassen, um den Eventnamen zu verwenden"
+          }
+        }
+      },
+      "webhook": {
+        "fields": {
+          "url": {
+            "label": "Webhook-URL"
+          }
+        }
+      },
+      "centrifugo": {
+        "fields": {
+          "apiUrl": {
+            "label": "HTTP-API-URL"
+          },
+          "apiKey": {
+            "label": "API-Schlüssel (direkt, nicht für Produktion)"
+          },
+          "apiKeyRef": {
+            "label": "API-Schlüssel-Referenz (env:... oder file:...)"
+          },
+          "channel": {
+            "label": "Kanal"
+          }
+        }
+      },
+      "sftp": {
+        "fields": {
+          "username": {
+            "label": "Benutzername"
+          },
+          "password": {
+            "label": "Passwort (direkt, nicht für Produktion)"
+          },
+          "passwordRef": {
+            "label": "Passwort-Referenz (env:... oder file:...)"
+          },
+          "privateKey": {
+            "label": "Pfad zum privaten Schlüssel (direkt, nicht für Produktion)"
+          },
+          "privateKeyRef": {
+            "label": "Referenz auf den privaten Schlüssel (env:... oder file:...)"
+          },
+          "passphrase": {
+            "label": "Passphrase des privaten Schlüssels (optional)"
+          },
+          "remoteDir": {
+            "label": "Zielverzeichnis"
+          },
+          "fileNamePattern": {
+            "label": "Dateinamen-Muster"
+          }
+        }
       }
     }
   }
