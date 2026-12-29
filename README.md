@@ -174,6 +174,10 @@ Permissions (Settings -> Users & permissions -> Roles, group "Outbox bridge"):
 
 No role gets either by default; administrators have full access. Destination configs can hold credential references, so grant `viewer` deliberately.
 
+## Retention
+
+The scheduled task deletes delivered events, with their deliveries, once they are older than `retentionDays` (plugin configuration, default 90; 0 keeps everything). Events that are still due or failed are kept, so nothing an operator still has to act on disappears.
+
 ## Uninstall
 
 Uninstalling drops the five `fib_outbox_*` tables, unless the uninstall keeps user data (`bin/console plugin:uninstall FibOutboxBridge --keep-user-data`, or the switch in the administration).

@@ -499,6 +499,28 @@ class OutboxRepository
     }
 
     /**
+     * Deletes delivered events, with their deliveries, that were delivered before the given time. Events that
+     * are still due or failed are kept, however old.
+     *
+     * @return int the number of events deleted, at most the limit
+     */
+    public function deletePublishedBefore(\DateTimeImmutable $before, int $limit = 1000): int
+    {
+        $limit = max(1, min(10000, $limit));
+
+        return (int) $this->connection->executeStatement(<<<SQL
+                DELETE FROM `fib_outbox_event`
+                WHERE `status` = :published
+                  AND `published_at` < :before
+                ORDER BY `published_at` ASC
+                LIMIT {$limit}
+            SQL, [
+            'published' => self::STATUS_PUBLISHED,
+            'before'    => $before->format(Defaults::STORAGE_DATE_TIME_FORMAT),
+        ]);
+    }
+
+    /**
      * @return array<string, int>
      */
     public function getStatusCounts(): array

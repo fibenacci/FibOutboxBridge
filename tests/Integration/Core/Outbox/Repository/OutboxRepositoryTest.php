@@ -477,4 +477,48 @@ final class OutboxRepositoryTest extends DatabaseTestCase
         self::assertSame(1, $counts[OutboxRepository::STATUS_PUBLISHED]);
         self::assertSame(0, $counts[OutboxRepository::STATUS_DEAD]);
     }
+
+    public function testDeliveredEventsOlderThanTheLimitAreDeletedWithTheirDeliveries(): void
+    {
+        $old    = $this->publishEvent('-100 days');
+        $recent = $this->publishEvent('-10 days');
+
+        self::assertSame(1, $this->repository->deletePublishedBefore(new \DateTimeImmutable('-90 days')));
+
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event` WHERE `id` = ?', [$old->getId()]));
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_delivery` WHERE `event_id` = ?', [$old->getId()]));
+        self::assertSame(OutboxRepository::STATUS_PUBLISHED, $this->fetchEvent($recent->getId())['status']);
+    }
+
+    public function testEventsThatAreNotDeliveredAreKeptHoweverOld(): void
+    {
+        $pending = $this->appendEvent();
+        $dead    = $this->appendEvent();
+        $rows    = array_column($this->repository->claimDeliveryBatch(10, 'worker-a', 60), null, 'event_id');
+        $this->repository->markDeliveryDead((string) $rows[$dead->getId()]['delivery_id'], $dead->getId(), (string) $rows[$dead->getId()]['delivery_lock_owner'], 3, 'HTTP 400');
+        $this->connection->executeStatement('UPDATE `fib_outbox_event` SET `published_at` = ?, `created_at` = ?', [self::storageTime('-400 days'), self::storageTime('-400 days')]);
+
+        self::assertSame(0, $this->repository->deletePublishedBefore(new \DateTimeImmutable('-90 days')));
+        self::assertSame(2, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event` WHERE `id` IN (?, ?)', [$pending->getId(), $dead->getId()]));
+    }
+
+    public function testCleanupDeletesTheOldestFirstAndStopsAtItsLimit(): void
+    {
+        $oldest = $this->publishEvent('-300 days');
+        $older  = $this->publishEvent('-200 days');
+
+        self::assertSame(1, $this->repository->deletePublishedBefore(new \DateTimeImmutable('-90 days'), 1));
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event` WHERE `id` = ?', [$oldest->getId()]));
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM `fib_outbox_event` WHERE `id` = ?', [$older->getId()]));
+    }
+
+    private function publishEvent(string $publishedAt): DomainEvent
+    {
+        $event = $this->appendEvent();
+        $rows  = $this->repository->claimDeliveryBatch(1, 'worker-a', 60);
+        $this->repository->markDeliveryPublished((string) $rows[0]['delivery_id'], $event->getId(), (string) $rows[0]['delivery_lock_owner']);
+        $this->connection->update('fib_outbox_event', ['published_at' => self::storageTime($publishedAt)], ['id' => $event->getId()]);
+
+        return $event;
+    }
 }

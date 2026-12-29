@@ -36,4 +36,14 @@ class OutboxSettings
 
         return max(1, min(100, $value));
     }
+
+    /**
+     * @return int days a delivered event is kept; 0 keeps it for good
+     */
+    public function getRetentionDays(): int
+    {
+        $value = $this->systemConfigService->getInt(self::CONFIG_PREFIX . 'retentionDays');
+
+        return max(0, min(3650, $value));
+    }
 }
