@@ -33,10 +33,6 @@
             <tag name="shopware.entity.definition"/>
         </service>
 
-        <service id="Fib\OutboxBridge\Core\Content\OutboxTarget\OutboxTargetDefinition">
-            <tag name="shopware.entity.definition"/>
-        </service>
-
         <service id="Fib\OutboxBridge\Core\Content\OutboxDestination\OutboxDestinationDefinition">
             <tag name="shopware.entity.definition"/>
         </service>
