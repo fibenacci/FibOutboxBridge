@@ -306,4 +306,4 @@ The instance is a throwaway with its own database inside the container.
 
 ## License
 
-Proprietary. All rights reserved.
+[MIT](LICENSE)
