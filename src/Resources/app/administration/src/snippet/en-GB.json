@@ -188,16 +188,12 @@
       "modal": {
         "title": "Outbox destination",
         "fields": {
-          "destinationType": "Destination type",
           "destination": "Destination",
-          "destinationPlaceholder": "Select destination"
+          "destinationPlaceholder": "Select destination",
+          "oncePerSubject": "Send only once per order or customer",
+          "oncePerSubjectHelp": "A second run of this flow for the same order, customer or product sends nothing. Use it for things that must not be reported twice, such as a paid order."
         },
-        "destinationTypes": {
-          "webhook": "Webhook",
-          "messenger": "Messenger",
-          "flow": "Flow event"
-        },
-        "noDestinations": "No active destination found for the selected type."
+        "noDestinations": "There is no active destination yet. Create one under Outbox > Destinations."
       }
     }
   }

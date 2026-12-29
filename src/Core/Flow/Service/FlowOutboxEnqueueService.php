@@ -11,55 +11,23 @@ use Shopware\Core\Framework\Uuid\Uuid;
 
 class FlowOutboxEnqueueService
 {
+    private const AGGREGATES = [
+        'orderId'        => 'order',
+        'customerId'     => 'customer',
+        'productId'      => 'product',
+        'promotionId'    => 'promotion',
+        'salesChannelId' => 'sales_channel',
+    ];
+
     public function __construct(
         private readonly OutboxDestinationSelector $destinationSelector,
         private readonly OutboxRepository $outboxRepository,
     ) {
     }
 
-    public function enqueueForDestinationType(
-        StorableFlow $flow,
-        string $destinationType,
-        string $actionName,
-    ): int {
-        $destinations = $this->destinationSelector->getActiveDestinationsByType($destinationType);
-
-        if ($destinations === []) {
-            return 0;
-        }
-
-        [$aggregateType, $aggregateId] = $this->resolveAggregate($flow);
-
-        $meta = [
-            'source'           => $actionName,
-            'flowName'         => $flow->getName(),
-            'flowSequenceId'   => $this->resolveSequenceId($flow),
-            'destinationType'  => $destinationType,
-            'destinationCount' => count($destinations),
-            'contextVersionId' => $flow->getContext()->getVersionId(),
-        ];
-
-        $payload = [
-            'flowName'        => $flow->getName(),
-            'actionName'      => $actionName,
-            'destinationType' => $destinationType,
-            'store'           => $this->normalizeValue($flow->stored()),
-            'data'            => $this->normalizeValue($flow->data()),
-        ];
-
-        $event = DomainEvent::create(
-            sprintf('fib.outbox.enqueue.%s.v1', $destinationType),
-            $aggregateType,
-            $aggregateId,
-            $payload,
-            $meta
-        );
-
-        $this->outboxRepository->appendWithDestinations($event, $destinations);
-
-        return count($destinations);
-    }
-
+    /**
+     * @return bool false when the action names no active destination
+     */
     public function enqueueForConfiguredDestination(StorableFlow $flow, string $actionName): bool
     {
         $config = $flow->getConfig();
@@ -68,86 +36,79 @@ class FlowOutboxEnqueueService
             return false;
         }
 
-        $destinationId   = (string) $config['destinationId'];
-        $destinationType = (string) $config['destinationType'];
-        $sourceEventName = $flow->getName();
-
         $destination = $this->destinationSelector->getActiveDestinationById(
-            $destinationId,
-            $destinationType ?: null
+            (string) $config['destinationId'],
+            (string) ($config['destinationType'] ?? '') ?: null
         );
 
         if ($destination === null) {
             return false;
         }
 
+        $eventName = $flow->getName();
+
+        if ($eventName === '') {
+            $eventName = 'fib.outbox.enqueue.destination.v1';
+        }
+
         [$aggregateType, $aggregateId] = $this->resolveAggregate($flow);
 
-        $meta = [
-            'source'           => $actionName,
-            'flowName'         => $sourceEventName,
-            'sourceEventName'  => $sourceEventName,
-            'flowSequenceId'   => $this->resolveSequenceId($flow),
-            'destinationType'  => $destination['type'],
-            'destinationId'    => $destination['id'],
-            'destinationKey'   => $destination['key'],
-            'contextVersionId' => $flow->getContext()->getVersionId(),
-        ];
-
-        $payload = [
-            'flowName'        => $sourceEventName,
-            'sourceEventName' => $sourceEventName,
-            'actionName'      => $actionName,
-            'destinationType' => $destination['type'],
-            'destinationId'   => $destination['id'],
-            'destinationKey'  => $destination['key'],
-            'store'           => $this->normalizeValue($flow->stored()),
-            'data'            => $this->normalizeValue($flow->data()),
-        ];
-
         $event = DomainEvent::create(
-            $sourceEventName !== '' ? $sourceEventName : 'fib.outbox.enqueue.destination.v1',
-            $aggregateType,
-            $aggregateId,
-            $payload,
-            $meta
+            $eventName,
+            $aggregateType ?? 'flow_event',
+            $aggregateId ?? Uuid::randomHex(),
+            ['sourceEventName' => $eventName] + $this->collectIds($flow),
+            [
+                'source'         => $actionName,
+                'flowSequenceId' => $this->resolveSequenceId($flow),
+                'destinationKey' => $destination['key'],
+            ],
+            dedupeKey: !empty($config['oncePerSubject']) && $aggregateId !== null
+                ? sprintf('%s:%s:%s', $eventName, $destination['key'], $aggregateId)
+                : null,
         );
 
+        // A second event for the same subject stores nothing; that is what the action asked for.
         $this->outboxRepository->appendWithDestinations($event, [$destination]);
 
         return true;
     }
 
     /**
-     * @return array{0: string, 1: string}
+     * The event carries ids only. What the flow stores beyond them, such as the mail recipients or the context
+     * token, stays out of the outbox; a destination loads what it needs when it sends.
+     *
+     * @return array<string, string>
+     */
+    private function collectIds(StorableFlow $flow): array
+    {
+        $ids = [];
+
+        foreach ($flow->stored() as $key => $value) {
+            if (\is_string($value) && $value !== '' && str_ends_with((string) $key, 'Id')) {
+                $ids[(string) $key] = $value;
+            }
+        }
+
+        ksort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
      */
     private function resolveAggregate(StorableFlow $flow): array
     {
-        $mapping = [
-            'orderId'        => 'order',
-            'customerId'     => 'customer',
-            'productId'      => 'product',
-            'promotionId'    => 'promotion',
-            'salesChannelId' => 'sales_channel',
-        ];
-
-        foreach ($mapping as $key => $type) {
+        foreach (self::AGGREGATES as $key => $type) {
             $value = $flow->getStore($key);
 
-            if (empty($value)) {
-                continue;
+            if (\is_string($value) && $value !== '') {
+                return [$type, $value];
             }
-
-            return [$type, (string) $value];
         }
 
-        $sequenceId = $this->resolveSequenceId($flow);
-
-        if ($sequenceId !== null) {
-            return ['flow_sequence', $sequenceId];
-        }
-
-        return ['flow_event', Uuid::randomHex()];
+        return [null, null];
     }
 
     private function resolveSequenceId(StorableFlow $flow): ?string
@@ -157,27 +118,5 @@ class FlowOutboxEnqueueService
         } catch (\Throwable) {
             return null;
         }
-    }
-
-    private function normalizeValue(mixed $value): mixed
-    {
-        if ($value === null || $value === true || $value === false) {
-            return $value;
-        }
-
-        if ($value instanceof \DateTimeInterface) {
-            return $value->format(\DATE_ATOM);
-        }
-
-        if ($value === (array) $value) {
-            $normalized = [];
-            foreach ($value as $key => $item) {
-                $normalized[(string) $key] = $this->normalizeValue($item);
-            }
-
-            return $normalized;
-        }
-
-        return (string) $value;
     }
 }
