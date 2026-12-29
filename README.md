@@ -102,7 +102,7 @@ The plugin is a private Composer package:
 
 ```bash
 composer config repositories.fib-outbox-bridge vcs git@github.com:fibenacci/FibOutboxBridge.git
-composer require fib/outbox-bridge:dev-master
+composer require fib/outbox-bridge:^1.0
 bin/console plugin:refresh
 bin/console plugin:install --activate FibOutboxBridge
 ```
