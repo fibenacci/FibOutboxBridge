@@ -98,10 +98,10 @@ flowchart TB
 
 ### Install
 
-The plugin is a private Composer package:
+The plugin is not on Packagist. Point Composer at the repository, then require it:
 
 ```bash
-composer config repositories.fib-outbox-bridge vcs git@github.com:fibenacci/FibOutboxBridge.git
+composer config repositories.fib-outbox-bridge vcs https://github.com/fibenacci/FibOutboxBridge.git
 composer require fib/outbox-bridge:^1.0
 bin/console plugin:refresh
 bin/console plugin:install --activate FibOutboxBridge
@@ -306,4 +306,4 @@ The instance is a throwaway with its own database inside the container.
 
 ## License
 
-Proprietary. All rights reserved.
+[MIT](LICENSE)
