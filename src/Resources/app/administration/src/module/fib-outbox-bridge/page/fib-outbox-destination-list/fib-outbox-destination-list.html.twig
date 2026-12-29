@@ -91,8 +91,9 @@
             />
         </div>
 
+        <!-- The modal moves itself to the body, so the v-if sits on a node that stays here. -->
+        <div v-if="showModal">
         <sw-modal
-            v-if="showModal"
             class="fib-outbox-destination-list__modal"
             :title="modalTitle"
             @modal-close="closeModal"
@@ -163,6 +164,7 @@
                 </sw-button>
             </template>
         </sw-modal>
+        </div>
     </template>
 
     <template #sidebar>
