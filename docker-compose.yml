@@ -43,5 +43,19 @@ services:
             - ./src:/var/www/html/custom/plugins/FibOutboxBridge/src
             - ./composer.json:/var/www/html/custom/plugins/FibOutboxBridge/composer.json:ro
 
+    # The same for Shopware 6.7: `make shop-up SHOP_SERVICE=shopware67`, and so on for the other shop targets.
+    # Its start-up changes the owner of every file below the web root, so the mount is not read-only.
+    shopware67:
+        image: dockware/shopware:6.7.9.0
+        profiles: [shop]
+        environment:
+            APP_URL: http://localhost:8891
+            XDEBUG_ENABLED: 0
+        ports:
+            - '127.0.0.1:8891:80'
+        volumes:
+            - ./src:/var/www/html/custom/plugins/FibOutboxBridge/src
+            - ./composer.json:/var/www/html/custom/plugins/FibOutboxBridge/composer.json
+
 volumes:
     composer-cache:

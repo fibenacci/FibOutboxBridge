@@ -39,10 +39,11 @@ test-admin: ## Run the administration tests
 
 lint: cs-check phpcs phpstan ## Run every static check
 
-SHOP := docker compose --profile shop exec -T shopware
+SHOP_SERVICE ?= shopware
+SHOP := docker compose --profile shop exec -T $(SHOP_SERVICE)
 
 shop-up: ## Start a local Shopware with the plugin mounted (http://localhost:8890/admin, admin / shopware)
-	docker compose --profile shop up -d --wait shopware
+	docker compose --profile shop up -d --wait $(SHOP_SERVICE)
 
 shop-install: ## Install and activate the plugin in the local Shopware, then build the administration
 	$(SHOP) bin/console plugin:refresh
@@ -54,4 +55,4 @@ shop-admin: ## Rebuild the administration of the local Shopware after a change
 	$(SHOP) bin/console cache:clear
 
 shop-down: ## Stop the local Shopware and drop its data
-	docker compose --profile shop rm -sfv shopware
+	docker compose --profile shop rm -sfv $(SHOP_SERVICE)
